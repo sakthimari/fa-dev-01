@@ -130,6 +130,35 @@ const schema = a.schema({
     })
     .authorization((allow) => [allow.authenticated()])
     .secondaryIndexes((index) => [index("inviterId"), index("friendId")]),
+
+  // Event model for family events
+  Event: a
+    .model({
+      title: a.string().required(),
+      description: a.string(),
+      location: a.string(),
+      startDateTime: a.datetime().required(),
+      endDateTime: a.datetime(),
+      imageKey: a.string(),
+      imageUrl: a.string(),
+      organizerId: a.string().required(),
+      organizerName: a.string(),
+      createdAt: a.datetime(),
+      updatedAt: a.datetime(),
+    })
+    .authorization((allow) => [allow.owner(), allow.authenticated().to(["read"])])
+    .secondaryIndexes((index) => [index("organizerId")]),
+
+  // One row per user RSVP'd as going to an event
+  EventAttendee: a
+    .model({
+      eventId: a.id().required(),
+      userId: a.string().required(),
+      userName: a.string(),
+      createdAt: a.datetime(),
+    })
+    .authorization((allow) => [allow.owner(), allow.authenticated().to(["read"])])
+    .secondaryIndexes((index) => [index("eventId"), index("userId")]),
 });
 
 export type Schema = ClientSchema<typeof schema>;

@@ -23,6 +23,16 @@ interface Connection {
   createdAt: string | null
 }
 
+const getFallbackAvatar = (name: string) => {
+  const initials = name
+    .split(' ')
+    .map((part) => part.charAt(0))
+    .join('')
+    .substring(0, 2)
+    .toUpperCase()
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(initials || 'U')}&background=6366f1&color=fff&size=64&font-size=0.6`
+}
+
 const Followers = () => {
 
   const [friends, setFriends] = useState<Friend[]>([])
@@ -74,10 +84,11 @@ const Followers = () => {
             const profile = await ProfileService.getProfileByUserId(friendId)
             console.log('DEBUG: Friend profile:', profile)
 
+            const name = `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim() || 'Friend'
             return {
               id: friendId,
-              name: `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim() || 'Friend',
-              avatar: profile?.profilePhotoUrl || '/images/default-avatar.png',
+              name,
+              avatar: profile?.profilePhotoUrl || getFallbackAvatar(name),
               role: profile?.bio || 'User',
               isConnected: true
             }
@@ -142,7 +153,10 @@ const Followers = () => {
                       src={friend.avatar} 
                       alt={friend.name}
                       onError={(e) => {
-                        e.currentTarget.src = '/images/default-avatar.png'
+                        const fallback = getFallbackAvatar(friend.name)
+                        if (e.currentTarget.src !== fallback) {
+                          e.currentTarget.src = fallback
+                        }
                       }}
                     />
                   </span>
