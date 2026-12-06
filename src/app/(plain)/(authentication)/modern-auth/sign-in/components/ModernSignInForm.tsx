@@ -150,8 +150,9 @@ const ModernSignInForm = () => {
           </svg>
         </div>
         <div>
-          <h1 className="fw-bold mb-1" style={{ fontSize: '24px', color: '#122C3B' }}>Welcome back</h1>
-          <p className="mb-0" style={{ fontSize: '14.5px', color: '#64748B' }}>Please sign in to your account</p>
+          <p className="fw-bold mb-1" style={{ fontSize: '15px', color: ACCENT, letterSpacing: '0.01em' }}>Family Connect</p>
+          <h1 className="fw-bold mb-1" style={{ fontSize: '22px', color: '#122C3B', lineHeight: 1.25 }}>Stay close, wherever everyone is.</h1>
+          <p className="mb-0" style={{ fontSize: '14.5px', color: '#64748B' }}>Share updates, photos and plans.</p>
         </div>
       </div>
 
