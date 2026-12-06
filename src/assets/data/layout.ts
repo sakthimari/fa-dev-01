@@ -46,6 +46,11 @@ export const profilePanelLinksData1: ProfilePanelLink[] = [
     link: '/friends',
   },
   {
+    image: chatImg,
+    name: 'Groups',
+    link: '/feed/groups',
+  },
+  {
     image: earthImg,
     name: 'Latest News',
     link: '/blogs',
@@ -54,11 +59,6 @@ export const profilePanelLinksData1: ProfilePanelLink[] = [
     image: calendarImg,
     name: 'Events',
     link: '/profile/events',
-  },
-  {
-    image: chatImg,
-    name: 'Groups',
-    link: '/feed/groups',
   },
   {
     image: notificationImg,
