@@ -199,7 +199,7 @@ const Connections = () => {
                           await EmailInvitationService.sendInvitation({
                             recipientEmail: invitation.recipientEmail,
                             recipientName: invitation.recipientEmail.split('@')[0],
-                            inviteMessage: 'Join me on our social network!'
+                            inviteMessage: 'Join our family circle on Family Connect!'
                           })
                           // alert('Invitation resent successfully!')
                         } catch (error) {

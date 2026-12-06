@@ -66,7 +66,7 @@ export const handler = async (event: AppSyncEvent): Promise<string> => {
       },
       Message: {
         Subject: {
-          Data: `${senderName} invited you to connect`,
+          Data: `${senderName} invited you to their family circle on Family Connect`,
           Charset: 'UTF-8',
         },
         Body: {
@@ -76,42 +76,51 @@ export const handler = async (event: AppSyncEvent): Promise<string> => {
               <html>
               <head>
                 <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <style>
-                  body { font-family: Arial, sans-serif; background: #f4f4f4; margin: 0; padding: 0; }
-                  .container { max-width: 600px; margin: 40px auto; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-                  .header { background: linear-gradient(135deg, #007bff 0%, #0056b3 100%); color: white; padding: 30px; text-align: center; }
-                  .header h1 { margin: 0 0 10px 0; font-size: 24px; }
-                  .content { padding: 30px; }
-                  .message-box { background: #f8f9fa; padding: 20px; border-radius: 8px; border-left: 4px solid #007bff; margin: 20px 0; font-style: italic; color: #333; }
-                  .btn { display: inline-block; padding: 14px 32px; margin: 8px; text-decoration: none; border-radius: 6px; font-weight: bold; color: white !important; font-size: 15px; }
-                  .btn-signup { background: #28a745; }
-                  .btn-signin { background: #007bff; }
-                  .btn-group { text-align: center; margin: 24px 0; }
-                  .footer { text-align: center; color: #888; font-size: 13px; padding: 20px; border-top: 1px solid #eee; }
+                  body { font-family: -apple-system, 'Segoe UI', Arial, sans-serif; background: #F8FAFB; margin: 0; padding: 0; }
+                  .container { max-width: 600px; margin: 40px auto; background: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 24px rgba(18,44,59,0.08); }
+                  .header { background: linear-gradient(135deg, #2F6690 0%, #122C3B 100%); color: white; padding: 36px 30px; text-align: center; }
+                  .header .brand { font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; margin: 0 0 14px 0; }
+                  .header h1 { margin: 0 0 8px 0; font-size: 23px; font-weight: 700; }
+                  .header p { margin: 0; opacity: 0.9; font-size: 14.5px; }
+                  .content { padding: 32px 34px; color: #122C3B; }
+                  .content p { font-size: 15px; line-height: 1.6; color: #334155; }
+                  .letter-box { background: #F8FAFB; padding: 20px 22px; border-radius: 10px; border-left: 4px solid #2F6690; margin: 22px 0; font-style: italic; color: #122C3B; font-size: 15px; line-height: 1.6; }
+                  .btn { display: inline-block; padding: 14px 30px; margin: 8px; text-decoration: none; border-radius: 10px; font-weight: 600; color: white !important; font-size: 14.5px; }
+                  .btn-signup { background: #2F6690; }
+                  .btn-signin { background: #122C3B; }
+                  .btn-group { text-align: center; margin: 26px 0 10px 0; }
+                  .divider { height: 1px; background: #E2E8EF; margin: 28px 0; border: none; }
+                  .footer { text-align: center; color: #64748B; font-size: 12.5px; padding: 22px 30px 28px; }
+                  .footer a { color: #2F6690; }
                 </style>
               </head>
               <body>
                 <div class="container">
                   <div class="header">
-                    <h1>You've Been Invited!</h1>
-                    <p style="margin:0; opacity:0.9"><strong>${senderName}</strong> wants to connect with you</p>
+                    <p class="brand">Family Connect</p>
+                    <h1>You've been invited to the family circle</h1>
+                    <p><strong>${senderName}</strong> would love to stay connected with you here</p>
                   </div>
                   <div class="content">
                     <p>Hi there,</p>
-                    <p><strong>${senderName}</strong> has sent you an invitation to connect on our social network.</p>
-                    ${inviteMessage ? `<div class="message-box">"${inviteMessage}"</div>` : ''}
-                    <p>Click a button below to get started:</p>
+                    <p><strong>${senderName}</strong> is using Family Connect to keep in touch with family &mdash; sharing updates, photos, and life's moments in one private place &mdash; and wants you there too.</p>
+                    ${inviteMessage ? `<div class="letter-box">&ldquo;${inviteMessage}&rdquo;<br><span style="font-style: normal; font-weight: 600; display: inline-block; margin-top: 10px;">&mdash; ${senderName}</span></div>` : ''}
+                    <p>Join in to see what the family's been up to, and start sharing your own moments too.</p>
                     <div class="btn-group">
-                      <a href="${signUpLink}" class="btn btn-signup">Create Account &amp; Connect</a>
-                      <a href="${signInLink}" class="btn btn-signin">Sign In &amp; Accept</a>
+                      <a href="${signUpLink}" class="btn btn-signup">Create My Account</a>
+                      <a href="${signInLink}" class="btn btn-signin">I Already Have an Account</a>
                     </div>
-                    <p style="color:#888; font-size:13px; text-align:center">
-                      Or visit: <a href="${acceptLink}">${acceptLink}</a>
+                    <p style="color:#94A3B8; font-size:12.5px; text-align:center; margin-top: 18px;">
+                      Or copy this link: <a href="${acceptLink}" style="color:#2F6690;">${acceptLink}</a>
                     </p>
+                    <hr class="divider" />
+                    <p style="font-size: 13.5px; color: #64748B; margin: 0;">Stay close, wherever everyone is &mdash; that's what Family Connect is for.</p>
                   </div>
                   <div class="footer">
-                    <p>This invitation was sent by ${senderName} (${senderEmail}).</p>
-                    <p>If you don't want to receive invitations, you can safely ignore this email.</p>
+                    <p style="margin: 0 0 4px 0;">This invitation was sent by ${senderName} (${senderEmail}) via Family Connect.</p>
+                    <p style="margin: 0;">If you weren't expecting this, you can safely ignore this email.</p>
                   </div>
                 </div>
               </body>
@@ -121,13 +130,18 @@ export const handler = async (event: AppSyncEvent): Promise<string> => {
           },
           Text: {
             Data: `
-${senderName} has invited you to connect!
+FAMILY CONNECT
 
-${inviteMessage ? `Personal message: "${inviteMessage}"\n` : ''}
-Create a new account: ${signUpLink}
+${senderName} has invited you to their family circle on Family Connect!
+
+${inviteMessage ? `A note from ${senderName}: "${inviteMessage}"\n` : ''}
+Family Connect is a private place to share updates, photos, and stay close with family, wherever everyone is.
+
+Create your account: ${signUpLink}
 Already have an account? Sign in: ${signInLink}
 
-Connect with friends and discover new content!
+This invitation was sent by ${senderName} (${senderEmail}).
+If you weren't expecting this, you can safely ignore this email.
             `,
             Charset: 'UTF-8',
           },

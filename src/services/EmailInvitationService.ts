@@ -221,75 +221,71 @@ export class EmailInvitationService {
     // Store invitation details securely with the token, including avatar
     this.storeInvitationToken(invitationToken, inviterName, recipientName, recipientEmail, inviterAvatar);
 
-    const subject = `${inviterName} invited you to connect`;
-    
+    const subject = `${inviterName} invited you to their family circle on Family Connect`;
+
     const htmlBody = `
       <!DOCTYPE html>
       <html>
       <head>
         <meta charset="utf-8">
         <style>
-          .container { max-width: 600px; margin: 0 auto; font-family: Arial, sans-serif; }
-          .header { background: #007bff; color: white; padding: 20px; text-align: center; }
-          .content { padding: 30px; background: #f8f9fa; }
-          .message { background: white; padding: 20px; border-radius: 8px; margin: 20px 0; }
-          .user-option { background: white; padding: 25px; border-radius: 8px; margin: 20px 0; border: 2px solid #e0e0e0; text-align: center; }
-          .new-user { border-color: #28a745; }
-          .existing-user { border-color: #007bff; }
-          .btn { display: inline-block; padding: 15px 30px; margin: 15px 0; text-decoration: none; border-radius: 25px; font-weight: bold; color: white; }
-          .btn-register { background: linear-gradient(135deg, #28a745 0%, #20c997 100%); }
-          .btn-login { background: linear-gradient(135deg, #007bff 0%, #0056b3 100%); }
-          .divider { text-align: center; margin: 30px 0; color: #999; font-size: 18px; }
-          .footer { text-align: center; color: #6c757d; font-size: 14px; padding: 20px; }
-          .highlight { background: #fff3cd; padding: 15px; border-radius: 8px; margin: 15px 0; border-left: 4px solid #ffc107; }
+          body { font-family: -apple-system, 'Segoe UI', Arial, sans-serif; background: #F8FAFB; margin: 0; padding: 0; }
+          .container { max-width: 600px; margin: 40px auto; background: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 4px 24px rgba(18,44,59,0.08); }
+          .header { background: linear-gradient(135deg, #2F6690 0%, #122C3B 100%); color: white; padding: 32px 30px; text-align: center; }
+          .header .brand { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; margin: 0 0 12px 0; }
+          .header h1 { margin: 0 0 6px 0; font-size: 21px; font-weight: 700; }
+          .content { padding: 30px 32px; color: #122C3B; }
+          .content p { font-size: 15px; line-height: 1.6; color: #334155; }
+          .letter-box { background: #F8FAFB; padding: 18px 20px; border-radius: 10px; border-left: 4px solid #2F6690; margin: 18px 0; font-style: italic; color: #122C3B; }
+          .user-option { background: #F8FAFB; padding: 22px; border-radius: 10px; margin: 18px 0; border: 2px solid #E2E8EF; text-align: center; }
+          .new-user { border-color: #2F6690; }
+          .existing-user { border-color: #122C3B; }
+          .btn { display: inline-block; padding: 13px 28px; margin: 10px 0; text-decoration: none; border-radius: 10px; font-weight: 600; color: white !important; font-size: 14.5px; }
+          .btn-register { background: #2F6690; }
+          .btn-login { background: #122C3B; }
+          .divider { text-align: center; margin: 24px 0; color: #94A3B8; font-size: 13px; }
+          .footer { text-align: center; color: #64748B; font-size: 12.5px; padding: 22px 30px 28px; }
         </style>
       </head>
       <body>
         <div class="container">
           <div class="header">
-            <h1>🎉 You're Invited to Connect!</h1>
-            <p><strong>${inviterName}</strong> wants to connect with you</p>
+            <p class="brand">Family Connect</p>
+            <h1>You've been invited to the family circle</h1>
+            <p style="margin:0; opacity:0.9"><strong>${inviterName}</strong> wants to stay connected with you</p>
           </div>
           <div class="content">
             <p>Hi ${recipientName},</p>
-            <p><strong>${inviterName}</strong> has invited you to connect on our social network.</p>
-            
+            <p><strong>${inviterName}</strong> is using Family Connect to keep in touch with family and wants you there too.</p>
+
             ${inviteMessage ? `
-            <div class="message">
-              <h4>Personal Message:</h4>
-              <p>"${inviteMessage}"</p>
+            <div class="letter-box">
+              &ldquo;${inviteMessage}&rdquo;<br>
+              <span style="font-style: normal; font-weight: 600;">&mdash; ${inviterName}</span>
             </div>
             ` : ''}
-            
-            <div class="highlight">
-              <strong>📧 Important:</strong> Choose the option that applies to you below
-            </div>
-            
+
             <div class="user-option new-user">
-              <h3>🆕 New User?</h3>
-              <p>If you don't have an account yet, register first and we'll automatically connect you with <strong>${inviterName}</strong>.</p>
+              <h3 style="margin: 0 0 8px 0; font-size: 16px;">New here?</h3>
+              <p style="margin: 0 0 4px 0;">Create your account and you'll automatically be connected with <strong>${inviterName}</strong>.</p>
               <a href="${appUrl}/modern-auth/sign-up?token=${invitationToken}" class="btn btn-register">
-                Register & Accept Invitation
+                Create My Account
               </a>
-              <p><small>✨ After registration, you'll see a family request from ${inviterName}</small></p>
             </div>
-            
-            <div class="divider">
-              ── OR ──
-            </div>
-            
+
+            <div class="divider">── or ──</div>
+
             <div class="user-option existing-user">
-              <h3>👤 Already Have an Account?</h3>
-              <p>If you already have an account, login and accept <strong>${inviterName}</strong> as family.</p>
+              <h3 style="margin: 0 0 8px 0; font-size: 16px;">Already have an account?</h3>
+              <p style="margin: 0 0 4px 0;">Sign in and accept <strong>${inviterName}</strong> into your family circle.</p>
               <a href="${appUrl}/modern-auth/sign-in?token=${invitationToken}" class="btn btn-login">
-                Login & Accept Invitation
+                Sign In &amp; Accept
               </a>
-              <p><small>🤝 You'll be automatically connected after login</small></p>
             </div>
           </div>
           <div class="footer">
-            <p>This invitation was sent by ${inviterName}</p>
-            <p>If you don't want to receive invitations, please contact us.</p>
+            <p style="margin: 0 0 4px 0;">This invitation was sent by ${inviterName} via Family Connect.</p>
+            <p style="margin: 0;">If you weren't expecting this, you can safely ignore this email.</p>
           </div>
         </div>
       </body>
@@ -297,26 +293,24 @@ export class EmailInvitationService {
     `;
 
     const textBody = `
+FAMILY CONNECT
+
 Hi ${recipientName},
 
-${inviterName} has invited you to connect on our social network.
+${inviterName} has invited you to their family circle on Family Connect.
 
-${inviteMessage ? `Personal Message: "${inviteMessage}"` : ''}
+${inviteMessage ? `A note from ${inviterName}: "${inviteMessage}"` : ''}
 
-📧 IMPORTANT: Choose the option that applies to you:
-
-🆕 NEW USER?
-If you don't have an account yet, register first and we'll automatically connect you with ${inviterName}.
+NEW HERE?
+Create your account and you'll automatically be connected with ${inviterName}.
 Register here: ${appUrl}/modern-auth/sign-up?token=${invitationToken}
-✨ After registration, you'll see a family request from ${inviterName}
 
-👤 ALREADY HAVE AN ACCOUNT?
-If you already have an account, login and accept ${inviterName} as family.
-Login here: ${appUrl}/modern-auth/sign-in?token=${invitationToken}
-🤝 You'll be automatically connected after login
+ALREADY HAVE AN ACCOUNT?
+Sign in and accept ${inviterName} into your family circle.
+Sign in here: ${appUrl}/modern-auth/sign-in?token=${invitationToken}
 
-This invitation was sent by ${inviterName}.
-If you don't want to receive invitations, please contact us.
+This invitation was sent by ${inviterName} via Family Connect.
+If you weren't expecting this, you can safely ignore this email.
     `;
 
     return { subject, htmlBody, textBody };
@@ -1024,7 +1018,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
         console.log('Calling sendInvitation Lambda for:', recipientEmail, 'invitationId:', invitationId);
         const lambdaResult = await (client.queries as any).sendInvitation({
           recipientEmail,
-          inviteMessage: inviteMessage || `Hi! I'd like to connect with you on our social network.`,
+          inviteMessage: inviteMessage || `Hi! I'd love for you to join our family circle on Family Connect.`,
           invitationId,
           inviterName,
         });
@@ -1190,7 +1184,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
         recipientEmail,
         recipientName || recipientEmail.split('@')[0],
         inviterName,
-        inviteMessage || `Hi! I'd like to connect with you on our social network.`,
+        inviteMessage || `Hi! I'd love for you to join our family circle on Family Connect.`,
         tempInvitationId,
         true, // Enable mailto fallback
         inviterAvatar || undefined,
@@ -1504,7 +1498,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
         originalInvitation.recipientEmail,
         originalInvitation.recipientName || originalInvitation.recipientEmail.split('@')[0],
         inviterName,
-        `Hi! I'd like to connect with you on our social network.`,
+        `Hi! I'd love for you to join our family circle on Family Connect.`,
         invitationId,
         false, // Don't use mailto fallback by default
         inviterAvatar || undefined,

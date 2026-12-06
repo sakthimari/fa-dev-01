@@ -33,7 +33,7 @@ const InviteFriendsEmail = () => {
     
     try {
       // Create personalized invitation message
-      const personalMessage = message || `Hi${name ? ` ${name}` : ''}! I'd like to invite you to join our social network. Connect with me and discover new content!`;
+      const personalMessage = message || `Hi${name ? ` ${name}` : ''}! I'd love for you to join our family circle on Family Connect so we can stay close and share updates together.`;
       
       const result = useEmailClient 
         ? await EmailInvitationService.sendInvitationWithEmailClient({
@@ -145,15 +145,15 @@ const InviteFriendsEmail = () => {
 
             <div className="bg-info bg-opacity-10 p-3 rounded mb-3">
               <small className="text-info">
-                <strong>How it works:</strong> An email invitation will be sent to them with options to accept or decline your connection request. If they accept, you'll be connected!
+                <strong>How it works:</strong> A Family Connect invitation letter will be emailed to them with options to accept or decline. If they accept, you'll be connected!
               </small>
             </div>
-            
+
             <div className="bg-light p-3 rounded">
               <h6 className="mb-2">Email Preview:</h6>
-              <p className="mb-1 small"><strong>Subject:</strong> You've been invited to connect</p>
+              <p className="mb-1 small"><strong>Subject:</strong> You've been invited to their family circle on Family Connect</p>
               <p className="mb-0 small text-muted">
-                <strong>Message:</strong> {message || `Hi${name ? ` ${name}` : ''}! I'd like to invite you to join our social network. Connect with me and discover new content!`}
+                <strong>Message:</strong> {message || `Hi${name ? ` ${name}` : ''}! I'd love for you to join our family circle on Family Connect so we can stay close and share updates together.`}
               </p>
             </div>
           </Form>
