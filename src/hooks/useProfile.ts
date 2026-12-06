@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import ProfileService, { type UserProfileData } from '@/services/ProfileService'
 import { MockProfileService } from '@/services/MockProfileService'
 import DEV_CONFIG from '@/config/dev'
@@ -21,7 +21,7 @@ export const useProfile = (): UseProfileResult => {
   // Choose service based on configuration
   const service = DEV_CONFIG.USE_MOCK_SERVICES ? MockProfileService : ProfileService
 
-  const loadProfile = async () => {
+  const loadProfile = useCallback(async () => {
     if (!isAuthenticated) {
       setLoading(false)
       return
@@ -55,9 +55,9 @@ export const useProfile = (): UseProfileResult => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [isAuthenticated, service])
 
-  const saveProfile = async (data: UserProfileData) => {
+  const saveProfile = useCallback(async (data: UserProfileData) => {
     setError(null)
     try {
       await service.saveProfile(data)
@@ -66,15 +66,15 @@ export const useProfile = (): UseProfileResult => {
       setError('Failed to save profile')
       throw err
     }
-  }
+  }, [service])
 
-  const refreshProfile = async () => {
+  const refreshProfile = useCallback(async () => {
     await loadProfile()
-  }
+  }, [loadProfile])
 
   useEffect(() => {
     loadProfile()
-  }, [isAuthenticated])
+  }, [loadProfile])
 
   return {
     profile,
