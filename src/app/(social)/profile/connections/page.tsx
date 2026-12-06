@@ -1,7 +1,7 @@
-import { Button, Card, CardBody, CardHeader, CardTitle } from 'react-bootstrap'
-import { Link } from 'react-router-dom'
+import { Alert, Button, Card, CardBody, CardHeader, CardTitle } from 'react-bootstrap'
+import { Link, useNavigate } from 'react-router-dom'
 import PageMetaData from '@/components/PageMetaData'
-import { getConnections } from '@/services/ConnectionService'
+import { getConnections, removeConnection } from '@/services/ConnectionService'
 import { ProfileService } from '@/services/ProfileService'
 import { useAuth } from '@/context/AuthProvider'
 import { useState, useEffect } from 'react'
@@ -32,67 +32,106 @@ interface PendingInvitation {
 
 const Connections = () => {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [realConnections, setRealConnections] = useState<RealConnection[]>([])
   const [pendingInvitations, setPendingInvitations] = useState<PendingInvitation[]>([])
   const [loading, setLoading] = useState(true)
-  
-  useEffect(() => {
-    const fetchConnectionsAndInvitations = async () => {
-      if (!user?.userId) return
-      
-      try {
-        setLoading(true)
-        
-        // Fetch both connections and pending invitations in parallel
-        const [connections, invitations] = await Promise.all([
-          getConnections(user.userId),
-          EmailInvitationService.listInvitedFriends(user.userId)
-        ])
-        
-        // Get profile details for each friend
-        const connectionsWithProfiles = await Promise.all(
-          connections.map(async (connection) => {
-            try {
-              const friendProfile = await ProfileService.getProfileByUserId(connection.friendId)
-              return {
-                id: connection.id,
-                friendId: connection.friendId,
-                user: {
-                  id: connection.friendId,
-                  name: (friendProfile?.firstName && friendProfile?.lastName) 
-                    ? `${friendProfile.firstName} ${friendProfile.lastName}`
-                    : friendProfile?.firstName || 'Unknown User',
-                  avatar: friendProfile?.profilePhotoUrl,
-                  jobTitle: friendProfile?.bio || 'User'
-                }
-              }
-            } catch (error) {
-              console.error('Error fetching friend profile:', error)
-              return {
-                id: connection.id,
-                friendId: connection.friendId,
-                user: {
-                  id: connection.friendId,
-                  name: 'Unknown User',
-                  jobTitle: 'User'
-                }
+  const [actionError, setActionError] = useState('')
+  const [removingId, setRemovingId] = useState<string | null>(null)
+  const [cancellingId, setCancellingId] = useState<string | null>(null)
+
+  const fetchConnectionsAndInvitations = async () => {
+    if (!user?.userId) return
+
+    try {
+      setLoading(true)
+
+      // Fetch both connections and pending invitations in parallel
+      const [connections, invitations] = await Promise.all([
+        getConnections(user.userId),
+        EmailInvitationService.listInvitedFriends(user.userId)
+      ])
+
+      // Get profile details for each friend
+      const connectionsWithProfiles = await Promise.all(
+        connections.map(async (connection) => {
+          try {
+            const friendProfile = await ProfileService.getProfileByUserId(connection.friendId)
+            return {
+              id: connection.id,
+              friendId: connection.friendId,
+              user: {
+                id: connection.friendId,
+                name: (friendProfile?.firstName && friendProfile?.lastName)
+                  ? `${friendProfile.firstName} ${friendProfile.lastName}`
+                  : friendProfile?.firstName || 'Unknown User',
+                avatar: friendProfile?.profilePhotoUrl,
+                jobTitle: friendProfile?.bio || 'User'
               }
             }
-          })
-        )
-        
-        setRealConnections(connectionsWithProfiles)
-        setPendingInvitations(invitations)
-      } catch (error) {
-        console.error('Error fetching connections:', error)
-      } finally {
-        setLoading(false)
-      }
+          } catch (error) {
+            console.error('Error fetching friend profile:', error)
+            return {
+              id: connection.id,
+              friendId: connection.friendId,
+              user: {
+                id: connection.friendId,
+                name: 'Unknown User',
+                jobTitle: 'User'
+              }
+            }
+          }
+        })
+      )
+
+      setRealConnections(connectionsWithProfiles)
+      setPendingInvitations(invitations)
+    } catch (error) {
+      console.error('Error fetching connections:', error)
+    } finally {
+      setLoading(false)
     }
-    
+  }
+
+  useEffect(() => {
     fetchConnectionsAndInvitations()
   }, [user?.userId])
-  
+
+  const handleRemoveConnection = async (connection: RealConnection) => {
+    if (!user?.userId) return
+    setActionError('')
+    setRemovingId(connection.id)
+    try {
+      const result = await removeConnection(user.userId, connection.friendId)
+      if (result.success) {
+        setRealConnections(prev => prev.filter(c => c.id !== connection.id))
+      } else {
+        setActionError(result.error || 'Failed to remove connection. Please try again.')
+      }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Failed to remove connection. Please try again.')
+    } finally {
+      setRemovingId(null)
+    }
+  }
+
+  const handleCancelInvitation = async (invitation: PendingInvitation) => {
+    setActionError('')
+    setCancellingId(invitation.id)
+    try {
+      const result = await EmailInvitationService.cancelInvitation(invitation.id)
+      if (result.success) {
+        setPendingInvitations(prev => prev.filter(inv => inv.id !== invitation.id))
+      } else {
+        setActionError(result.message || 'Failed to cancel invitation. Please try again.')
+      }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Failed to cancel invitation. Please try again.')
+    } finally {
+      setCancellingId(null)
+    }
+  }
+
   if (loading) {
     return (
       <>
@@ -114,6 +153,12 @@ const Connections = () => {
           <InviteFriendsEmail />
         </CardHeader>
         <CardBody>
+          {actionError && (
+            <Alert variant="danger" dismissible onClose={() => setActionError('')} className="mb-3">
+              {actionError}
+            </Alert>
+          )}
+
           {/* Pending Invitations Section */}
           {pendingInvitations.length > 0 && (
             <div className="mb-4">
@@ -165,17 +210,14 @@ const Connections = () => {
                     >
                       Resend
                     </Button>
-                    <Button 
-                      variant="outline-danger" 
-                      size="sm" 
+                    <Button
+                      variant="outline-danger"
+                      size="sm"
                       className="mb-0"
-                      onClick={() => {
-                        // TODO: Implement cancel invitation functionality
-                        console.log('Cancel invitation:', invitation.id)
-                        // alert('Cancel invitation functionality not yet implemented')
-                      }}
+                      disabled={cancellingId === invitation.id}
+                      onClick={() => handleCancelInvitation(invitation)}
                     >
-                      Cancel
+                      {cancellingId === invitation.id ? 'Cancelling...' : 'Cancel'}
                     </Button>
                   </div>
                 </div>
@@ -222,25 +264,20 @@ const Connections = () => {
                   <p className="small text-muted mt-1">Connected friend</p>
                 </div>
                 <div className="ms-md-auto d-flex">
-                  <Button 
-                    variant="danger-soft" 
-                    size="sm" 
+                  <Button
+                    variant="danger-soft"
+                    size="sm"
                     className="mb-0 me-2"
-                    onClick={() => {
-                      // TODO: Implement remove connection functionality
-                      console.log('Remove connection:', connection.id)
-                    }}
+                    disabled={removingId === connection.id}
+                    onClick={() => handleRemoveConnection(connection)}
                   >
-                    Remove
+                    {removingId === connection.id ? 'Removing...' : 'Remove'}
                   </Button>
-                  <Button 
-                    variant="primary-soft" 
-                    size="sm" 
+                  <Button
+                    variant="primary-soft"
+                    size="sm"
                     className="mb-0"
-                    onClick={() => {
-                      // TODO: Implement message functionality
-                      console.log('Message user:', connection.friendId)
-                    }}
+                    onClick={() => navigate('/messaging')}
                   >
                     Message
                   </Button>

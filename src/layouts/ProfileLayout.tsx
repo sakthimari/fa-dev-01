@@ -625,8 +625,31 @@ const Friends = () => {
 const ProfileLayout = ({ children }: ChildrenType) => {
   const { pathname } = useLocation()
   const { profile, refreshProfile } = useProfile()
+  const { user } = useAuth()
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null)
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
+  const [connectionsCount, setConnectionsCount] = useState<number | null>(null)
+
+  // Keep the Connections nav badge in sync with the real connection count
+  useEffect(() => {
+    if (!user?.userId) return
+    let cancelled = false
+
+    const loadConnectionsCount = async () => {
+      try {
+        const { getConnections } = await import('../services/ConnectionService')
+        const connections = await getConnections(user.userId)
+        if (!cancelled) setConnectionsCount(connections.length)
+      } catch (error) {
+        console.error('Error loading connections count:', error)
+      }
+    }
+
+    loadConnectionsCount()
+    return () => {
+      cancelled = true
+    }
+  }, [user?.userId])
 
   // Refresh profile data when ProfileLayout mounts to ensure latest data
   useEffect(() => {
@@ -790,15 +813,19 @@ const ProfileLayout = ({ children }: ChildrenType) => {
                 </CardBody>
                 <CardFooter className="card-footer mt-3 pt-2 pb-0">
                   <ul className="nav nav-bottom-line align-items-center justify-content-center justify-content-md-start mb-0 border-0">
-                    {PROFILE_MENU_ITEMS.map((item, idx) => (
-                      <li className="nav-item" key={idx}>
-                        
-                        <Link className={clsx('nav-link', { active: pathname === item.url })} to={item.url ?? ''}>
-                          
-                          {item.label} {item.badge && <span className="badge bg-success bg-opacity-10 text-success small"> {item.badge.text}</span>}
-                        </Link>
-                      </li>
-                    ))}
+                    {PROFILE_MENU_ITEMS.map((item, idx) => {
+                      const badgeText = item.key === 'profile-connections'
+                        ? (connectionsCount !== null ? String(connectionsCount) : null)
+                        : item.badge?.text
+
+                      return (
+                        <li className="nav-item" key={idx}>
+                          <Link className={clsx('nav-link', { active: pathname === item.url })} to={item.url ?? ''}>
+                            {item.label} {badgeText && <span className="badge bg-success bg-opacity-10 text-success small"> {badgeText}</span>}
+                          </Link>
+                        </li>
+                      )
+                    })}
                   </ul>
                 </CardFooter>
               </Card>

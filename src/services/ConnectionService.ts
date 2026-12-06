@@ -52,6 +52,37 @@ export async function getConnections(userId: string): Promise<Array<{ id: string
 }
 
 /**
+ * Remove a connection between two users. Connections are stored as a row in
+ * each direction (inviterId/friendId), so both rows for this pair are deleted.
+ */
+export async function removeConnection(userId: string, friendId: string): Promise<{ success: boolean; error?: string }> {
+	try {
+		const [asInviter, asFriend] = await Promise.all([
+			client.models.Connections.list({
+				filter: { inviterId: { eq: userId }, friendId: { eq: friendId } }
+			}),
+			client.models.Connections.list({
+				filter: { inviterId: { eq: friendId }, friendId: { eq: userId } }
+			})
+		]);
+
+		const rowsToDelete = [...(asInviter.data || []), ...(asFriend.data || [])];
+
+		await Promise.all(
+			rowsToDelete.map(row => client.models.Connections.delete({ id: row.id }))
+		);
+
+		return { success: true };
+	} catch (error) {
+		console.error('Error removing connection:', error);
+		return {
+			success: false,
+			error: error instanceof Error ? error.message : 'Failed to remove connection'
+		};
+	}
+}
+
+/**
  * Get friends list with their profiles
  */
 export async function getFriendsWithProfiles(userId: string): Promise<Array<{

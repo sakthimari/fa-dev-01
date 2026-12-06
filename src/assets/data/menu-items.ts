@@ -18,10 +18,6 @@ export const PROFILE_MENU_ITEMS: MenuItemType[] = [
     key: 'profile-connections',
     label: 'Connections',
     url: '/profile/connections',
-    badge: {
-      text: '300',
-      variant: 'success',
-    },
     parentKey: 'pages-profile',
   },
   {
