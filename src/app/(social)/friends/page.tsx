@@ -99,12 +99,12 @@ const Friends = () => {
           <Card>
             <CardHeader className="d-flex justify-content-between align-items-center">
               <div>
-                <h4 className="card-title mb-0">My Friends</h4>
-                <p className="small mb-0">{sampleFriends.length} friends</p>
+                <h4 className="card-title mb-0">My Family</h4>
+                <p className="small mb-0">{sampleFriends.length} family members</p>
               </div>
               <Link to="/profile/connections" className="btn btn-primary-soft btn-sm">
                 <BsPersonPlus className="me-1" />
-                Find Friends
+                Find Family
               </Link>
             </CardHeader>
             <CardBody>

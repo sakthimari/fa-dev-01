@@ -155,7 +155,7 @@ export class NotificationService {
 
     return this.createNotification({
       userId: recipientUserId,
-      title: `${inviterName} sent you a friend request.`,
+      title: `${inviterName} sent you a family request.`,
       avatar: inviterAvatar,
       textAvatar: textAvatar,
       isFriendRequest: true,

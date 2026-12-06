@@ -4,15 +4,35 @@ import { NotificationService } from './NotificationService';
 
 const client = generateClient<Schema>();
 
+/**
+ * Retry a request once after a short delay. Amplify occasionally throws a
+ * transient "NoSignedUser" error when several GraphQL requests race right
+ * after a page load, even though the user is signed in.
+ */
+async function withRetry<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+	try {
+		return await fn();
+	} catch (error) {
+		console.warn('Request failed, retrying once:', error);
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		try {
+			return await fn();
+		} catch (retryError) {
+			console.error('Request failed again after retry:', retryError);
+			return fallback;
+		}
+	}
+}
+
 export async function getConnections(userId: string): Promise<Array<{ id: string; friendId: string; inviterId: string; createdAt: string | null }>> {
 	// Fetch connections where user is either inviter or friend
 	const [inviterConnections, friendConnections] = await Promise.all([
-		client.models.Connections.list({
+		withRetry(() => client.models.Connections.list({
 			filter: { inviterId: { eq: userId } }
-		}),
-		client.models.Connections.list({
+		}), { data: [] }),
+		withRetry(() => client.models.Connections.list({
 			filter: { friendId: { eq: userId } }
-		})
+		}), { data: [] })
 	]);
 
 	// Combine and normalize connections

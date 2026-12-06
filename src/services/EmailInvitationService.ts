@@ -271,7 +271,7 @@ export class EmailInvitationService {
               <a href="${appUrl}/modern-auth/sign-up?token=${invitationToken}" class="btn btn-register">
                 Register & Accept Invitation
               </a>
-              <p><small>✨ After registration, you'll see a friend request from ${inviterName}</small></p>
+              <p><small>✨ After registration, you'll see a family request from ${inviterName}</small></p>
             </div>
             
             <div class="divider">
@@ -280,7 +280,7 @@ export class EmailInvitationService {
             
             <div class="user-option existing-user">
               <h3>👤 Already Have an Account?</h3>
-              <p>If you already have an account, login and accept <strong>${inviterName}</strong> as a friend.</p>
+              <p>If you already have an account, login and accept <strong>${inviterName}</strong> as family.</p>
               <a href="${appUrl}/modern-auth/sign-in?token=${invitationToken}" class="btn btn-login">
                 Login & Accept Invitation
               </a>
@@ -308,10 +308,10 @@ ${inviteMessage ? `Personal Message: "${inviteMessage}"` : ''}
 🆕 NEW USER?
 If you don't have an account yet, register first and we'll automatically connect you with ${inviterName}.
 Register here: ${appUrl}/modern-auth/sign-up?token=${invitationToken}
-✨ After registration, you'll see a friend request from ${inviterName}
+✨ After registration, you'll see a family request from ${inviterName}
 
 👤 ALREADY HAVE AN ACCOUNT?
-If you already have an account, login and accept ${inviterName} as a friend.
+If you already have an account, login and accept ${inviterName} as family.
 Login here: ${appUrl}/modern-auth/sign-in?token=${invitationToken}
 🤝 You'll be automatically connected after login
 
@@ -353,7 +353,7 @@ If you don't want to receive invitations, please contact us.
       const createData = {
         inviterId: inviterId.trim(),
         recipientEmail: recipientEmail.trim().toLowerCase(),
-        inviterName: (inviterName && inviterName.trim()) || 'A friend', // Required field with fallback
+        inviterName: (inviterName && inviterName.trim()) || 'A family member', // Required field with fallback
         status: 'pending' as const,
         sentAt: new Date().toISOString(),
         // inviterAvatar is optional
@@ -386,7 +386,7 @@ If you don't want to receive invitations, please contact us.
           const fallbackData = {
             inviterId: inviterId.trim(),
             recipientEmail: recipientEmail.trim().toLowerCase(),
-            inviterName: (inviterName && inviterName.trim()) || 'A friend',
+            inviterName: (inviterName && inviterName.trim()) || 'A family member',
             status: 'pending' as const,
             sentAt: new Date().toISOString()
           };
@@ -409,7 +409,7 @@ If you don't want to receive invitations, please contact us.
           id: mockId,
           inviterId,
           recipientEmail,
-          inviterName: (inviterName && inviterName.trim()) || 'A friend',
+          inviterName: (inviterName && inviterName.trim()) || 'A family member',
           status: 'pending',
           sentAt: new Date().toISOString(),
           // Include avatar in mock if provided
@@ -830,7 +830,7 @@ If you didn't expect this invitation, you can safely ignore this email.`;
         const { getCurrentUser } = await import('aws-amplify/auth');
         currentUser = await getCurrentUser();
         inviterId = currentUser.userId;
-        inviterName = 'A friend'; // Default fallback
+        inviterName = 'A family member'; // Default fallback
 
         // alert(JSON.stringify(currentUser));
         
@@ -966,7 +966,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
             // Use first and last name from profile
             const firstName = inviterProfile.firstName || '';
             const lastName = inviterProfile.lastName || '';
-            inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A friend';
+            inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A family member';
 
             // Prefer storing S3 key for avatar, not a presigned URL
             const extractKeyFromUrl = (urlStr: string): string | undefined => {
@@ -992,7 +992,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
         } catch (profileError) {
           console.warn('Could not fetch inviter profile:', profileError);
           // Fallback to loginId if profile fetch fails
-          inviterName = currentUser.signInDetails?.loginId || 'A friend';
+          inviterName = currentUser.signInDetails?.loginId || 'A family member';
           inviterAvatar = undefined;
           console.log('DEBUG: Using fallback inviter data:', { inviterName, inviterAvatar });
         }
@@ -1112,7 +1112,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
         const { getCurrentUser } = await import('aws-amplify/auth');
         currentUser = await getCurrentUser();
         inviterId = currentUser.userId;
-        inviterName = 'A friend'; // Default fallback
+        inviterName = 'A family member'; // Default fallback
         
         // Try to get inviter's profile for name and avatar
         try {
@@ -1152,7 +1152,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
             // Use first and last name from profile
             const firstName = inviterProfile.firstName || '';
             const lastName = inviterProfile.lastName || '';
-            inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A friend';
+            inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A family member';
 
             // Prefer S3 key over presigned URL
             const extractKeyFromUrl = (urlStr: string): string | undefined => {
@@ -1172,7 +1172,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
         } catch (profileError) {
           console.warn('Could not fetch inviter profile:', profileError);
           // Fallback to loginId if profile fetch fails
-          inviterName = currentUser.signInDetails?.loginId || 'A friend';
+          inviterName = currentUser.signInDetails?.loginId || 'A family member';
           inviterAvatar = undefined;
         }
       } catch (authError) {
@@ -1432,7 +1432,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
       try {
         const { getCurrentUser } = await import('aws-amplify/auth');
         currentUser = await getCurrentUser();
-        inviterName = 'A friend'; // Default fallback
+        inviterName = 'A family member'; // Default fallback
         inviterId = currentUser.userId;
         
         // Try to get inviter's profile for name and avatar
@@ -1469,7 +1469,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
             // Use first and last name from profile
             const firstName = inviterProfile.firstName || '';
             const lastName = inviterProfile.lastName || '';
-            inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A friend';
+            inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A family member';
             const extractKeyFromUrl = (urlStr: string): string | undefined => {
               try {
                 const u = new URL(urlStr);
@@ -1487,7 +1487,7 @@ Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
         } catch (profileError) {
           console.warn('Could not fetch inviter profile:', profileError);
           // Fallback to loginId if profile fetch fails
-          inviterName = currentUser.signInDetails?.loginId || 'A friend';
+          inviterName = currentUser.signInDetails?.loginId || 'A family member';
           inviterAvatar = undefined;
         }
       } catch (authError) {

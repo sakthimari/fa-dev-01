@@ -498,7 +498,7 @@ const AllPhotos = () => {
               <FormLabel>Select audience</FormLabel>
               <ChoicesFormInput options={{ searchEnabled: false }} className="form-select js-choice rounded" data-placeholder="false">
                 <option value="PB">Public</option>
-                <option value="FR">Friends</option>
+                <option value="FR">Family</option>
                 <option value="SF">Specific friends</option>
                 <option value="OM">Only me</option>
                 <option value="CM">Custom</option>

@@ -18,6 +18,17 @@ const RealFeeds = () => {
     loadPosts()
   }, [])
 
+  // Scroll a deep-linked post into view once the feed has loaded
+  useEffect(() => {
+    if (loading || posts.length === 0) return
+    const hash = window.location.hash
+    if (hash.startsWith('#post-')) {
+      const el = document.querySelector(hash)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, posts.length])
+
   // Listen for post creation events to auto-refresh the feed
   useEffect(() => {
     const handlePostCreated = () => {
@@ -51,11 +62,19 @@ const RealFeeds = () => {
       console.log('Loading posts...')
       const result = await PostService.getPosts(20, loadMore ? nextToken : undefined)
       console.log('Loaded posts:', result.posts)
-      
+
+      const [hiddenIds, mutedAuthorIds] = await Promise.all([
+        PostService.getHiddenPostIds(),
+        PostService.getMutedAuthorIds(),
+      ])
+      const visiblePosts = result.posts.filter(
+        post => !hiddenIds.includes(post.id) && !mutedAuthorIds.includes(post.authorId)
+      )
+
       if (loadMore) {
-        setPosts(prev => [...prev, ...result.posts])
+        setPosts(prev => [...prev, ...visiblePosts])
       } else {
-        setPosts(result.posts)
+        setPosts(visiblePosts)
       }
       
       setNextToken(result.nextToken)
@@ -100,15 +119,23 @@ const RealFeeds = () => {
 
   const handleLikePost = async (postId: string) => {
     try {
-      await PostService.toggleLike(postId)
-      setPosts(prev => prev.map(post => 
-        post.id === postId 
-          ? { ...post, likes: post.likes + 1 }
+      const nowLiked = await PostService.toggleLike(postId)
+      setPosts(prev => prev.map(post =>
+        post.id === postId
+          ? { ...post, likes: Math.max(0, post.likes + (nowLiked ? 1 : -1)) }
           : post
       ))
     } catch (err) {
       console.error('Error liking post:', err)
     }
+  }
+
+  const handleHidePost = (postId: string) => {
+    setPosts(prev => prev.filter(post => post.id !== postId))
+  }
+
+  const handleMuteAuthor = (authorId: string) => {
+    setPosts(prev => prev.filter(post => post.authorId !== authorId))
   }
 
   if (loading) {
@@ -167,11 +194,13 @@ const RealFeeds = () => {
       ) : (
         <>
           {posts.map((post) => (
-            <RealPostCard 
+            <RealPostCard
               key={post.id}
               post={post}
               onDelete={handleDeletePost}
               onLike={handleLikePost}
+              onHide={handleHidePost}
+              onMuteAuthor={handleMuteAuthor}
             />
           ))}
           

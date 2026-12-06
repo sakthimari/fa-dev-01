@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Button,
   Card,
@@ -30,9 +30,8 @@ import {
   BsTrash,
   BsXCircle,
 } from 'react-icons/bs'
-import { PostData } from '@/services/PostService'
+import { PostService, PostData } from '@/services/PostService'
 import { getCurrentUser } from 'aws-amplify/auth'
-import { useEffect, useState as useStateReact } from 'react'
 import { useProfile } from '@/hooks/useProfile'
 import CommentSection from './CommentSection'
 
@@ -40,13 +39,15 @@ interface RealPostCardProps {
   post: PostData
   onDelete: (postId: string) => void
   onLike: (postId: string) => void
+  onHide: (postId: string) => void
+  onMuteAuthor: (authorId: string) => void
 }
 
-const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
+const RealPostCard = ({ post, onDelete, onLike, onHide, onMuteAuthor }: RealPostCardProps) => {
   const [liked, setLiked] = useState(false)
-  const [currentUserId, setCurrentUserId] = useStateReact<string | null>(null)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
   const { profile } = useProfile()
-  
+
   // Get current user ID
   useEffect(() => {
     const getCurrentUserId = async () => {
@@ -59,33 +60,25 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
     }
     getCurrentUserId()
   }, [])
-  
-  // Debug logging for profile photos
+
+  // Restore this post's real liked/saved state for the current user
   useEffect(() => {
-    console.log('Post data for', post.authorName, ':', {
-      authorId: post.authorId,
-      authorProfilePhoto: post.authorProfilePhoto,
-      hasPhoto: !!post.authorProfilePhoto,
-      photoLength: post.authorProfilePhoto?.length || 0,
-      isCurrentUser: currentUserId === post.authorId,
-      currentUserPhoto: profile?.profilePhotoUrl
-    })
-  }, [post, currentUserId, profile])
-  
+    PostService.isLikedByCurrentUser(post.id).then(setLiked)
+    PostService.isSavedByCurrentUser(post.id).then(setSaved)
+  }, [post.id])
+
   // Determine which profile photo to use
   const getProfilePhotoUrl = () => {
     // If this is the current user's post, use their fresh profile photo
     if (currentUserId === post.authorId && profile?.profilePhotoUrl) {
-      console.log('Using current user profile photo:', profile.profilePhotoUrl)
       return profile.profilePhotoUrl
     }
-    
+
     // Otherwise use the post's stored author photo
     if (post.authorProfilePhoto) {
-      console.log('Using post author photo:', post.authorProfilePhoto)
       return post.authorProfilePhoto
     }
-    
+
     // Fallback to generated avatar with consistent colors
     const initials = post.authorName
       .split(' ')
@@ -96,10 +89,10 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
 
     // Generate a consistent color based on authorId
     const colors = [
-      '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6', 
+      '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6',
       'ec4899', '06b6d4', '84cc16', 'f97316', '6b7280'
     ];
-    
+
     const colorIndex = (post.authorId || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
     const backgroundColor = colors[colorIndex];
 
@@ -107,19 +100,10 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
   }
   const [saved, setSaved] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [showBlockModal, setShowBlockModal] = useState(false)
   const [isOwnPost, setIsOwnPost] = useState(false)
   const [commentCount, setCommentCount] = useState(post.comments || 0)
-
-  // Debug: Log post data
-  useEffect(() => {
-    console.log('RealPostCard received post:', {
-      id: post.id,
-      content: post.content,
-      imageKeys: post.imageKeys,
-      imageUrls: post.imageUrls,
-      authorName: post.authorName
-    })
-  }, [post])
+  const [linkCopied, setLinkCopied] = useState(false)
 
   useEffect(() => {
     const checkOwnership = async () => {
@@ -138,8 +122,9 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
     onLike(post.id)
   }
 
-  const handleSave = () => {
-    setSaved(!saved)
+  const handleSave = async () => {
+    const nowSaved = await PostService.toggleSavePost(post.id)
+    setSaved(nowSaved)
   }
 
   const handleDelete = () => {
@@ -147,11 +132,52 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
     setShowDeleteModal(false)
   }
 
+  const handleShare = async () => {
+    const url = `${window.location.origin}/feed/home#post-${post.id}`
+    try {
+      await navigator.clipboard.writeText(url)
+      setLinkCopied(true)
+      setTimeout(() => setLinkCopied(false), 2500)
+    } catch (error) {
+      console.error('Error copying link:', error)
+    }
+  }
+
+  const handleHide = async () => {
+    await PostService.hidePost(post.id)
+    onHide(post.id)
+  }
+
+  const handleUnfollow = async () => {
+    await PostService.muteAuthor(post.authorId)
+    onMuteAuthor(post.authorId)
+  }
+
+  const handleReport = async () => {
+    await PostService.hidePost(post.id)
+    onHide(post.id)
+  }
+
+  const handleBlock = async () => {
+    try {
+      const { getCurrentUser } = await import('aws-amplify/auth')
+      const { removeConnection } = await import('@/services/ConnectionService')
+      const user = await getCurrentUser()
+      await removeConnection(user.userId, post.authorId)
+      await PostService.muteAuthor(post.authorId)
+      onMuteAuthor(post.authorId)
+    } catch (error) {
+      console.error('Error blocking author:', error)
+    } finally {
+      setShowBlockModal(false)
+    }
+  }
+
   const formatTimeAgo = (dateString: string) => {
     const date = new Date(dateString)
     const now = new Date()
     const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60))
-    
+
     if (diffInMinutes < 1) return 'Just now'
     if (diffInMinutes < 60) return `${diffInMinutes}m`
     if (diffInMinutes < 1440) return `${Math.floor(diffInMinutes / 60)}h`
@@ -161,19 +187,19 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
 
   return (
     <>
-      <Card>
+      <Card id={`post-${post.id}`}>
         <CardHeader className="border-0 pb-0">
           <div className="d-flex align-items-center justify-content-between">
             <div className="d-flex align-items-center">
               <div className="avatar avatar-story me-2">
-                <img 
-                  className="avatar-img rounded-circle" 
-                  src={getProfilePhotoUrl()} 
-                  alt={post.authorName} 
+                <img
+                  className="avatar-img rounded-circle"
+                  src={getProfilePhotoUrl()}
+                  alt={post.authorName}
                   onError={(e) => {
                     // Fallback to generated avatar if image fails to load
                     const target = e.target as HTMLImageElement
-                    
+
                     const initials = post.authorName
                       .split(' ')
                       .map(name => name.charAt(0))
@@ -182,22 +208,18 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
                       .toUpperCase();
 
                     const colors = [
-                      '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6', 
+                      '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6',
                       'ec4899', '06b6d4', '84cc16', 'f97316', '6b7280'
                     ];
-                    
+
                     const colorIndex = (post.authorId || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
                     const backgroundColor = colors[colorIndex];
 
                     const generatedAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=${backgroundColor}&color=fff&size=64&font-size=0.6`
-                    
+
                     if (target.src !== generatedAvatar) {
-                      console.log('Image failed to load, using generated avatar for:', post.authorName)
                       target.src = generatedAvatar
                     }
-                  }}
-                  onLoad={() => {
-                    console.log('Profile photo loaded successfully for', post.authorName)
                   }}
                 />
               </div>
@@ -205,6 +227,7 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
                 <div className="nav nav-divider">
                   <h6 className="nav-item card-title mb-0">
                     {post.authorName}
+                    {post.feeling && <span className="fw-normal text-muted"> — feeling {post.feeling}</span>}
                   </h6>
                   <span className="nav-item small">{formatTimeAgo(post.createdAt)}</span>
                 </div>
@@ -222,10 +245,6 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
               <DropdownMenu className="dropdown-menu-end" aria-labelledby="cardFeedAction">
                 {isOwnPost && (
                   <>
-                    <DropdownItem>
-                      <BsPencilSquare size={16} className="fa-fw pe-2" />
-                      Edit post
-                    </DropdownItem>
                     <DropdownItem onClick={() => setShowDeleteModal(true)}>
                       <BsTrash size={16} className="fa-fw pe-2" />
                       Delete post
@@ -233,27 +252,31 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
                     <DropdownDivider />
                   </>
                 )}
-                <DropdownItem>
-                  <BsBookmark size={16} className="fa-fw pe-2" />
-                  Save post
+                <DropdownItem onClick={handleSave}>
+                  {saved ? <BsBookmarkCheck size={16} className="fa-fw pe-2" /> : <BsBookmark size={16} className="fa-fw pe-2" />}
+                  {saved ? 'Unsave post' : 'Save post'}
                 </DropdownItem>
-                <DropdownItem>
-                  <BsPersonX size={16} className="fa-fw pe-2" />
-                  Unfollow {post.authorName.split(' ')[0]}
-                </DropdownItem>
-                <DropdownItem>
-                  <BsXCircle size={16} className="fa-fw pe-2" />
-                  Hide post
-                </DropdownItem>
-                <DropdownItem>
-                  <BsSlashCircle size={16} className="fa-fw pe-2" />
-                  Block
-                </DropdownItem>
-                <DropdownDivider />
-                <DropdownItem>
-                  <BsFlag size={16} className="fa-fw pe-2" />
-                  Report post
-                </DropdownItem>
+                {!isOwnPost && (
+                  <>
+                    <DropdownItem onClick={handleUnfollow}>
+                      <BsPersonX size={16} className="fa-fw pe-2" />
+                      Unfollow {post.authorName.split(' ')[0]}
+                    </DropdownItem>
+                    <DropdownItem onClick={handleHide}>
+                      <BsXCircle size={16} className="fa-fw pe-2" />
+                      Hide post
+                    </DropdownItem>
+                    <DropdownItem onClick={() => setShowBlockModal(true)}>
+                      <BsSlashCircle size={16} className="fa-fw pe-2" />
+                      Block
+                    </DropdownItem>
+                    <DropdownDivider />
+                    <DropdownItem onClick={handleReport}>
+                      <BsFlag size={16} className="fa-fw pe-2" />
+                      Report post
+                    </DropdownItem>
+                  </>
+                )}
               </DropdownMenu>
             </Dropdown>
           </div>
@@ -263,15 +286,28 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
           {post.content && (
             <p className="mb-3">{post.content}</p>
           )}
-          
+
+          {post.videoUrls && post.videoUrls.length > 0 && (
+            <div className="mb-3">
+              {post.videoUrls.map((videoUrl, index) => (
+                <video
+                  key={index}
+                  src={videoUrl}
+                  controls
+                  className="w-100 rounded mb-2"
+                  onError={() => console.error('Video failed to load:', videoUrl)}
+                />
+              ))}
+            </div>
+          )}
+
           {post.imageUrls && post.imageUrls.length > 0 && (
             <div className="mb-3">
               {post.imageUrls.length === 1 ? (
-                <img 
-                  src={post.imageUrls[0]} 
-                  className="card-img rounded" 
-                  alt="Post image" 
-                  onLoad={() => console.log('Image loaded successfully:', post.imageUrls[0])}
+                <img
+                  src={post.imageUrls[0]}
+                  className="card-img rounded"
+                  alt="Post image"
                   onError={(e) => {
                     console.error('Image failed to load:', post.imageUrls[0])
                     const target = e.target as HTMLImageElement
@@ -282,12 +318,11 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
                 <div className="row g-2">
                   {post.imageUrls.map((imageUrl, index) => (
                     <div key={index} className={`col-${post.imageUrls.length > 2 ? '6' : '12'}`}>
-                      <img 
-                        src={imageUrl} 
-                        className="img-fluid rounded" 
+                      <img
+                        src={imageUrl}
+                        className="img-fluid rounded"
                         alt={`Post image ${index + 1}`}
                         style={{ aspectRatio: '1', objectFit: 'cover', width: '100%' }}
-                        onLoad={() => console.log('Multi-image loaded successfully:', imageUrl)}
                         onError={(e) => {
                           console.error('Multi-image failed to load:', imageUrl)
                           const target = e.target as HTMLImageElement
@@ -323,9 +358,9 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
               </a>
             </li>
             <li className="nav-item">
-              <a className="nav-link mb-0 cursor-pointer">
+              <a className="nav-link mb-0 cursor-pointer" onClick={handleShare}>
                 <BsShare className="pe-1" />
-                Share
+                {linkCopied ? 'Link copied!' : 'Share'}
               </a>
             </li>
           </ul>
@@ -333,7 +368,7 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
 
         {/* Comments Section */}
         <div className="px-3 pb-3">
-          <CommentSection 
+          <CommentSection
             postId={post.id}
             initialCommentCount={commentCount}
             onCommentCountChange={setCommentCount}
@@ -355,6 +390,24 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
           </Button>
           <Button variant="danger" onClick={handleDelete}>
             Delete Post
+          </Button>
+        </ModalFooter>
+      </Modal>
+
+      {/* Block confirmation modal */}
+      <Modal show={showBlockModal} onHide={() => setShowBlockModal(false)} centered>
+        <ModalHeader closeButton>
+          <h5 className="modal-title">Block {post.authorName.split(' ')[0]}?</h5>
+        </ModalHeader>
+        <ModalBody>
+          <p>This will remove your connection with {post.authorName} and hide their posts from your feed.</p>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setShowBlockModal(false)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={handleBlock}>
+            Block
           </Button>
         </ModalFooter>
       </Modal>

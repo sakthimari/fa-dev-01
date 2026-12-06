@@ -280,12 +280,12 @@ export  const socialWithTopbarRoutes: RoutesProps[] = [
   },
   {
     path: '/friends',
-    name: 'Friends',
+    name: 'Family',
     element: <Friends />,
   },
   {
     path: '/organization',
-    name: 'Organization',
+    name: 'Family Groups',
     element: <Organization />,
   },
   {

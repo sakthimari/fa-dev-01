@@ -134,7 +134,7 @@ const AllGroups = () => {
               <Nav className="nav-tabs nav-bottom-line justify-content-center justify-content-md-start">
                 <NavItem>
                   
-                  <NavLink eventKey="tab-1"> Friends&apos; groups </NavLink>
+                  <NavLink eventKey="tab-1"> Family groups </NavLink>
                 </NavItem>
                 <NavItem>
                   

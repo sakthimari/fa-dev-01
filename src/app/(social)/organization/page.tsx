@@ -1,309 +1,254 @@
-import React from 'react'
-import { 
-  Card, 
-  CardBody, 
-  Row, 
-  Col, 
-  Container,
-  Badge
-} from 'react-bootstrap'
-import { 
-  BsPeople, 
-  BsPersonHeart,
-  BsHeart,
-  BsHouse,
-  BsChatDots, 
-  BsFileEarmark, 
-  BsJournalText, 
-  BsGrid3X3Gap, 
-  BsLink45Deg,
-  BsTelephone,
-  BsEnvelope,
-  BsGeoAlt
-} from 'react-icons/bs'
+import { useEffect, useState } from 'react'
+import { Button, Container } from 'react-bootstrap'
+import { BsPersonPlus } from 'react-icons/bs'
+import { Link } from 'react-router-dom'
+import PageMetaData from '@/components/PageMetaData'
+import { useAuth } from '@/context/AuthProvider'
+import { useProfile } from '@/hooks/useProfile'
+import { getConnections } from '@/services/ConnectionService'
+import { ProfileService } from '@/services/ProfileService'
+
+interface FamilyMember {
+  id: string
+  name: string
+  subtitle: string
+  avatar?: string
+}
+
+const initialsOf = (name: string) =>
+  name
+    .split(' ')
+    .map((part) => part.charAt(0))
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || '?'
+
+const OrgNode = ({ name, subtitle, avatar, isRoot }: { name: string; subtitle: string; avatar?: string; isRoot?: boolean }) => (
+  <div className={`org-card${isRoot ? ' org-card-root' : ''}`}>
+    <div className="org-card-avatar">
+      {avatar ? <img src={avatar} alt={name} /> : <span>{initialsOf(name)}</span>}
+    </div>
+    <div className="org-card-name">{name}</div>
+    <div className="org-card-subtitle">{subtitle}</div>
+  </div>
+)
 
 const Organization = () => {
-  const features = [
-    { icon: BsChatDots, name: "Chat", color: "#667eea" },
-    { icon: BsFileEarmark, name: "Files", color: "#f093fb" },
-    { icon: BsJournalText, name: "Notes", color: "#4facfe" },
-    { icon: BsGrid3X3Gap, name: "Apps", color: "#43e97b" },
-    { icon: BsLink45Deg, name: "Connect", color: "#fa709a" }
-  ]
+  const { user } = useAuth()
+  const { profile } = useProfile()
+  const [members, setMembers] = useState<FamilyMember[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const parents = [
-    { 
-      name: "Sarah Johnson", 
-      role: "Mother",
-      icon: BsPersonHeart, 
-      gradient: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-      phone: "+1 555-0123",
-      email: "sarah@family.com"
-    },
-    { 
-      name: "Michael Johnson", 
-      role: "Father",
-      icon: BsPersonHeart, 
-      gradient: "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
-      phone: "+1 555-0124",
-      email: "michael@family.com"
+  useEffect(() => {
+    const loadFamily = async () => {
+      if (!user?.userId) {
+        setLoading(false)
+        return
+      }
+      try {
+        setLoading(true)
+        const connections = await getConnections(user.userId)
+        const resolved = await Promise.all(
+          connections.map(async (connection) => {
+            try {
+              const memberProfile = await ProfileService.getProfileByUserId(connection.friendId)
+              const name = (memberProfile?.firstName || memberProfile?.lastName)
+                ? `${memberProfile?.firstName || ''} ${memberProfile?.lastName || ''}`.trim()
+                : 'Family member'
+              return {
+                id: connection.id,
+                name,
+                subtitle: memberProfile?.profession || memberProfile?.bio || 'Family member',
+                avatar: memberProfile?.profilePhotoUrl,
+              }
+            } catch {
+              return null
+            }
+          })
+        )
+        setMembers(resolved.filter((m): m is FamilyMember => m !== null))
+      } catch (error) {
+        console.error('Error loading family groups:', error)
+        setMembers([])
+      } finally {
+        setLoading(false)
+      }
     }
-  ]
 
-  const children = [
-    { 
-      name: "Emma Johnson", 
-      age: "10 years", 
-      grade: "5th Grade",
-      gradient: "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)",
-      interests: ["Reading", "Soccer", "Art"]
-    },
-    { 
-      name: "Liam Johnson", 
-      age: "8 years", 
-      grade: "3rd Grade",
-      gradient: "linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)",
-      interests: ["Gaming", "Math", "Sports"]
-    },
-    { 
-      name: "Sophia Johnson", 
-      age: "5 years", 
-      grade: "Kindergarten",
-      gradient: "linear-gradient(135deg, #fa709a 0%, #fee140 100%)",
-      interests: ["Dancing", "Dolls", "Drawing"]
-    }
-  ]
+    loadFamily()
+  }, [user?.userId])
 
-  const familyMembers = [
-    { name: "Eleanor Smith", relation: "Grandmother", color: "#8B5CF6", location: "California" },
-    { name: "Robert Johnson", relation: "Grandfather", color: "#06B6D4", location: "Texas" },
-    { name: "Thomas Johnson", relation: "Uncle", color: "#10B981", location: "New York" },
-    { name: "Lisa Wilson", relation: "Aunt", color: "#F59E0B", location: "Florida" },
-    { name: "Max Wilson", relation: "Cousin", color: "#EF4444", location: "Florida" },
-    { name: "Buddy", relation: "Family Pet", color: "#8B5CF6", location: "Home" },
-    { name: "James Smith", relation: "Uncle", color: "#1ABC9C", location: "Seattle" },
-    { name: "Maria Garcia", relation: "Aunt", color: "#E67E22", location: "Phoenix" },
-    { name: "Alex Rodriguez", relation: "Cousin", color: "#34495E", location: "Miami" },
-    { name: "Sophie Brown", relation: "Cousin", color: "#F1C40F", location: "Boston" },
-    { name: "David Lee", relation: "Uncle", color: "#9013FE", location: "Portland" },
-    { name: "Anna Taylor", relation: "Aunt", color: "#795548", location: "Denver" }
-  ]
-
-  const ConnectionLine = ({ direction, length, thickness = 3, color = "#e2e8f0", style = {} }) => (
-    <div 
-      style={{
-        backgroundColor: color,
-        background: direction === 'vertical' 
-          ? `linear-gradient(180deg, ${color} 0%, #cbd5e1 100%)`
-          : `linear-gradient(90deg, ${color} 0%, #cbd5e1 100%)`,
-        width: direction === 'vertical' ? `${thickness}px` : length,
-        height: direction === 'horizontal' ? `${thickness}px` : length,
-        borderRadius: `${thickness}px`,
-        boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-        ...style
-      }}
-    />
-  )
+  const rootName = (profile?.firstName || profile?.lastName)
+    ? `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim()
+    : 'You'
 
   return (
-    <Container fluid className="py-4">
-      <Row>
-        <Col xs={12}>
-          
-          {/* Modern Header */}
-          <div className="text-center mb-5">
-            <h4 className="fw-bold text-dark mb-2">Family Hierarchy Chart</h4>
-            <p className="text-muted">Our family organizational structure</p>
+    <>
+      <PageMetaData title="Family Groups" />
+      <Container className="py-4">
+        <div className="text-center mb-5">
+          <h4 className="fw-bold text-dark mb-2">Family Groups</h4>
+          <p className="text-muted mb-0">Your family, organized at a glance</p>
+        </div>
+
+        {loading ? (
+          <p className="text-muted text-center">Loading your family groups...</p>
+        ) : (
+          <ul className="org-tree">
+            <li>
+              <OrgNode name={rootName} subtitle={profile?.profession || 'You'} avatar={profile?.profilePhotoUrl} isRoot />
+              {members.length > 0 && (
+                <ul>
+                  {members.map((member) => (
+                    <li key={member.id}>
+                      <OrgNode name={member.name} subtitle={member.subtitle} avatar={member.avatar} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          </ul>
+        )}
+
+        {!loading && members.length === 0 && (
+          <div className="text-center mt-4">
+            <p className="text-muted mb-3">No family connected yet. Invite family to build your group.</p>
+            <Link to="/profile/connections">
+              <Button variant="primary-soft">
+                <BsPersonPlus className="me-1" /> Invite Family
+              </Button>
+            </Link>
           </div>
+        )}
+      </Container>
 
-          {/* Organizational Chart Container */}
-          <div className="org-chart-container position-relative">
-            
-            {/* Top Level - Parents */}
-            <div className="d-flex justify-content-center mb-4">
-              <div className="d-flex gap-5">
-                {parents.map((parent, index) => (
-                  <div key={index} className="org-card-wrapper position-relative">
-                    <div className="org-card bg-white rounded-3 shadow-sm border p-3 text-center" style={{ width: '140px' }}>
-                      <div 
-                        className="rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center"
-                        style={{
-                          width: '60px',
-                          height: '60px',
-                          background: parent.gradient,
-                        }}
-                      >
-                        <span className="text-white fw-bold" style={{ fontSize: '18px' }}>
-                          {parent.name.charAt(0)}
-                        </span>
-                      </div>
-                      <h6 className="fw-bold text-dark mb-1" style={{ fontSize: '14px' }}>{parent.name}</h6>
-                      <p className="text-muted mb-0" style={{ fontSize: '11px' }}>{parent.role}</p>
-                    </div>
-                    {/* Vertical line down from parents */}
-                    {index === 0 && (
-                      <div 
-                        className="position-absolute"
-                        style={{
-                          left: '50%',
-                          top: '100%',
-                          width: '2px',
-                          height: '30px',
-                          backgroundColor: '#dee2e6',
-                          transform: 'translateX(-50%)'
-                        }}
-                      ></div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
+      <style>{`
+        .org-tree, .org-tree ul {
+          display: flex;
+          justify-content: center;
+          list-style: none;
+          margin: 0;
+          padding: 0;
+        }
+        .org-tree ul {
+          position: relative;
+          padding-top: 40px;
+        }
+        .org-tree li {
+          position: relative;
+          padding: 0 16px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+        }
+        .org-tree > li {
+          padding: 0;
+        }
+        .org-tree ul li {
+          padding-top: 40px;
+        }
+        .org-tree ul li::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 50%;
+          height: 20px;
+          border-top: 2px solid #D8DEE4;
+          border-left: 2px solid #D8DEE4;
+          border-top-left-radius: 8px;
+        }
+        .org-tree ul li::after {
+          content: '';
+          position: absolute;
+          top: 0;
+          right: 0;
+          width: 50%;
+          height: 20px;
+          border-top: 2px solid #D8DEE4;
+          border-right: 2px solid #D8DEE4;
+          border-top-right-radius: 8px;
+        }
+        .org-tree ul li:first-child::before {
+          border: none;
+        }
+        .org-tree ul li:last-child::after {
+          border: none;
+        }
+        .org-tree ul li:only-child {
+          padding-top: 40px;
+        }
+        .org-tree ul li:only-child::before,
+        .org-tree ul li:only-child::after {
+          display: none;
+        }
+        .org-tree > li > ul::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 50%;
+          width: 2px;
+          height: 20px;
+          background: #D8DEE4;
+          transform: translateX(-50%);
+        }
 
-            {/* Horizontal connecting line for children */}
-            <div className="d-flex justify-content-center mb-3">
-              <div 
-                style={{
-                  width: `${children.length * 160}px`,
-                  height: '2px',
-                  backgroundColor: '#dee2e6',
-                  position: 'relative'
-                }}
-              >
-                {/* Vertical lines down to children */}
-                {children.map((_, index) => (
-                  <div
-                    key={index}
-                    style={{
-                      position: 'absolute',
-                      left: `${(index * 160) + 80}px`,
-                      top: '0px',
-                      width: '2px',
-                      height: '30px',
-                      backgroundColor: '#dee2e6',
-                      transform: 'translateX(-50%)'
-                    }}
-                  ></div>
-                ))}
-              </div>
-            </div>
-
-            {/* Second Level - Children */}
-            <div className="d-flex justify-content-center mb-4">
-              <div className="d-flex gap-4">
-                {children.map((child, index) => (
-                  <div key={index} className="org-card-wrapper position-relative">
-                    <div className="org-card bg-white rounded-3 shadow-sm border p-3 text-center" style={{ width: '140px' }}>
-                      <div 
-                        className="rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center"
-                        style={{
-                          width: '50px',
-                          height: '50px',
-                          background: child.gradient,
-                        }}
-                      >
-                        <span className="text-white fw-bold" style={{ fontSize: '16px' }}>
-                          {child.name.charAt(0)}
-                        </span>
-                      </div>
-                      <h6 className="fw-bold text-dark mb-1" style={{ fontSize: '13px' }}>{child.name}</h6>
-                      <p className="text-muted mb-0" style={{ fontSize: '10px' }}>{child.age} • {child.grade}</p>
-                    </div>
-                    {/* Vertical line down from first child */}
-                    {index === 1 && (
-                      <div 
-                        className="position-absolute"
-                        style={{
-                          left: '50%',
-                          top: '100%',
-                          width: '2px',
-                          height: '30px',
-                          backgroundColor: '#dee2e6',
-                          transform: 'translateX(-50%)'
-                        }}
-                      ></div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Horizontal connecting line for extended family */}
-            <div className="d-flex justify-content-center mb-3">
-              <div 
-                style={{
-                  width: `${Math.min(familyMembers.length, 6) * 140}px`,
-                  height: '2px',
-                  backgroundColor: '#dee2e6',
-                  position: 'relative'
-                }}
-              >
-                {/* Vertical lines down to extended family */}
-                {familyMembers.slice(0, 6).map((_, index) => (
-                  <div
-                    key={index}
-                    style={{
-                      position: 'absolute',
-                      left: `${(index * 140) + 70}px`,
-                      top: '0px',
-                      width: '2px',
-                      height: '30px',
-                      backgroundColor: '#dee2e6',
-                      transform: 'translateX(-50%)'
-                    }}
-                  ></div>
-                ))}
-              </div>
-            </div>
-
-            {/* Third Level - Extended Family */}
-            <div className="d-flex justify-content-center flex-wrap gap-3">
-              {familyMembers.map((member, index) => (
-                <div key={index} className="org-card-wrapper">
-                  <div className="org-card bg-white rounded-3 shadow-sm border p-3 text-center" style={{ width: '130px' }}>
-                    <div 
-                      className="rounded-circle mx-auto mb-2 d-flex align-items-center justify-content-center"
-                      style={{
-                        width: '45px',
-                        height: '45px',
-                        background: `linear-gradient(135deg, ${member.color} 0%, ${member.color}CC 100%)`,
-                      }}
-                    >
-                      <span className="text-white fw-bold" style={{ fontSize: '14px' }}>
-                        {member.name.charAt(0)}
-                      </span>
-                    </div>
-                    <h6 className="fw-bold text-dark mb-1" style={{ fontSize: '12px' }}>{member.name}</h6>
-                    <p className="text-muted mb-1" style={{ fontSize: '9px' }}>{member.relation}</p>
-                    <p className="text-muted mb-0" style={{ fontSize: '8px' }}>{member.location}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <style jsx>{`
-            .org-chart-container {
-              background: #f8f9fa;
-              border-radius: 15px;
-              padding: 40px 20px;
-              margin: 0 auto;
-              max-width: 1200px;
-            }
-            .org-card {
-              transition: transform 0.2s ease, box-shadow 0.2s ease;
-              border: 1px solid #e9ecef !important;
-            }
-            .org-card:hover {
-              transform: translateY(-3px);
-              box-shadow: 0 8px 25px rgba(0,0,0,0.1) !important;
-            }
-            .org-card-wrapper {
-              position: relative;
-            }
-          `}</style>
-        </Col>
-      </Row>
-    </Container>
+        .org-card {
+          width: 160px;
+          background: #FFFFFF;
+          border: 1px solid #E7EAEE;
+          border-radius: 12px;
+          padding: 16px 12px;
+          text-align: center;
+          box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+          transition: box-shadow 0.2s ease, transform 0.2s ease;
+        }
+        .org-card:hover {
+          box-shadow: 0 8px 20px rgba(16, 24, 40, 0.1);
+          transform: translateY(-2px);
+        }
+        .org-card-root {
+          width: 180px;
+          border-color: #2F6690;
+          box-shadow: 0 4px 16px rgba(47, 102, 144, 0.18);
+        }
+        .org-card-avatar {
+          width: 56px;
+          height: 56px;
+          margin: 0 auto 10px;
+          border-radius: 50%;
+          background: linear-gradient(135deg, #2F6690 0%, #4F8FC0 100%);
+          color: #FFFFFF;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-weight: 700;
+          font-size: 18px;
+          overflow: hidden;
+        }
+        .org-card-avatar img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
+        .org-card-name {
+          font-weight: 600;
+          font-size: 14px;
+          color: #122C3B;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .org-card-subtitle {
+          font-size: 12px;
+          color: #64748B;
+          margin-top: 2px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      `}</style>
+    </>
   )
 }
 

@@ -5,6 +5,26 @@ import { getCurrentUser, fetchUserAttributes, fetchAuthSession } from 'aws-ampli
 
 const client = generateClient<Schema>();
 
+/**
+ * Retry a request once after a short delay. Amplify occasionally throws a
+ * transient "NoSignedUser" error when several GraphQL requests race right
+ * after a page load, even though the user is signed in.
+ */
+async function withRetry<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    console.warn('Request failed, retrying once:', error);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    try {
+      return await fn();
+    } catch (retryError) {
+      console.error('Request failed again after retry:', retryError);
+      return fallback;
+    }
+  }
+}
+
 export interface UserProfileData {
   firstName: string;
   lastName: string;
@@ -70,7 +90,10 @@ export class ProfileService {
   private static async findCurrentUserProfile() {
     const { userId, username, email } = await getCurrentUserInfo();
 
-    const { data: allProfiles, errors } = await client.models.UserProfile.list({ limit: 200 });
+    const { data: allProfiles, errors } = await withRetry(
+      () => client.models.UserProfile.list({ limit: 200 }),
+      { data: [], errors: undefined }
+    );
 
     if (errors?.length) {
       console.error('List profiles errors:', errors);

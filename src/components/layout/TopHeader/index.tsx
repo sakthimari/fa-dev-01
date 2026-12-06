@@ -48,7 +48,7 @@ const TopHeader = () => {
             <Link 
               className="nav-link icon-md btn btn-light rounded-circle shadow-sm border-0 d-flex align-items-center justify-content-center" 
               to="/profile/connections" 
-              title="Invite Friends"
+              title="Invite Family"
               style={{ 
                 width: '44px', 
                 height: '44px',

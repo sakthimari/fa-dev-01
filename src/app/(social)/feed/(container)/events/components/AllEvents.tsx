@@ -114,8 +114,8 @@ const AllEvents = () => {
               <NavItem>
                 
                 <NavLink eventKey="friends" onClick={() => filterEvents('friends')}>
-                  
-                  Friends
+
+                  Family
                 </NavLink>
               </NavItem>
               <NavItem>

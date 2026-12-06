@@ -231,7 +231,7 @@ const Connections = () => {
             <div className="text-center py-4">
               <p>You don't have any connections yet.</p>
               <Link to="/feed/home" className="btn btn-primary">
-                Find Friends
+                Find Family
               </Link>
             </div>
           ) : (
@@ -261,7 +261,7 @@ const Connections = () => {
                       <p className="small ms-sm-2 mb-0">{connection.user.jobTitle}</p>
                     )}
                   </div>
-                  <p className="small text-muted mt-1">Connected friend</p>
+                  <p className="small text-muted mt-1">Connected family</p>
                 </div>
                 <div className="ms-md-auto d-flex">
                   <Button

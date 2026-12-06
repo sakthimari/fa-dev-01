@@ -5,6 +5,26 @@ import { ImageUploadService } from './ImageUploadService'
 
 const client = generateClient<Schema>()
 
+/**
+ * Retry a request once after a short delay. Amplify occasionally throws a
+ * transient "NoSignedUser" error when several GraphQL requests race right
+ * after a page load, even though the user is signed in.
+ */
+async function withRetry<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn()
+  } catch (error) {
+    console.warn('Request failed, retrying once:', error)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    try {
+      return await fn()
+    } catch (retryError) {
+      console.error('Request failed again after retry:', retryError)
+      return fallback
+    }
+  }
+}
+
 /** Get current user's profile by matching owner field (email-based Cognito) */
 async function getCurrentUserProfile() {
   const user = await getCurrentUser()
@@ -26,6 +46,8 @@ async function getCurrentUserProfile() {
 export interface CreatePostData {
   content: string
   images?: File[]
+  videos?: File[]
+  feeling?: string
 }
 
 export interface PostData {
@@ -33,6 +55,9 @@ export interface PostData {
   content: string
   imageKeys: string[]
   imageUrls: string[]
+  videoKeys: string[]
+  videoUrls: string[]
+  feeling: string
   authorId: string
   authorName: string
   authorProfilePhoto: string
@@ -107,11 +132,45 @@ export class PostService {
         imageUrls = uploadResults.map(result => result.url)
       }
 
+      let videoKeys: string[] = []
+      let videoUrls: string[] = []
+
+      // Upload videos if provided
+      if (postData.videos && postData.videos.length > 0) {
+        const uploadPromises = postData.videos.map(async (video) => {
+          const timestamp = Date.now()
+          const extension = video.name.split('.').pop()
+          const filename = `post-video-${timestamp}-${Math.random().toString(36).substr(2, 9)}.${extension}`
+
+          try {
+            const uploadResult = await ImageUploadService.uploadFeedPhoto(video, filename)
+            return {
+              key: uploadResult.key,
+              url: uploadResult.url || ''
+            }
+          } catch (error) {
+            console.warn('Failed to upload video to feed-photos, falling back to public folder:', error)
+            const uploadResult = await ImageUploadService.uploadFeedPhotoPublic(video, filename)
+            return {
+              key: uploadResult.key,
+              url: uploadResult.url || ''
+            }
+          }
+        })
+
+        const uploadResults = await Promise.all(uploadPromises)
+        videoKeys = uploadResults.map(result => result.key)
+        videoUrls = uploadResults.map(result => result.url)
+      }
+
       // Create the post
       const result = await client.models.Post.create({
         content: postData.content,
         imageKeys,
         imageUrls,
+        videoKeys,
+        videoUrls,
+        feeling: postData.feeling || '',
         authorId: user.userId,
         authorName,
         authorProfilePhoto,
@@ -128,6 +187,9 @@ export class PostService {
         content: result.data.content || '',
         imageKeys: (result.data.imageKeys || []).filter((key): key is string => key !== null),
         imageUrls: (result.data.imageUrls || []).filter((url): url is string => url !== null),
+        videoKeys: (result.data.videoKeys || []).filter((key): key is string => key !== null),
+        videoUrls: (result.data.videoUrls || []).filter((url): url is string => url !== null),
+        feeling: result.data.feeling || '',
         authorId: result.data.authorId || '',
         authorName: result.data.authorName || '',
         authorProfilePhoto: result.data.authorProfilePhoto || '',
@@ -157,7 +219,7 @@ export class PostService {
       let connections: Array<{ id: string; friendId: string; inviterId: string; createdAt: string | null }> = []
       try {
         const { getConnections } = await import('./ConnectionService')
-        connections = await getConnections(currentUserId)
+        connections = await withRetry(() => getConnections(currentUserId), [])
       } catch (error) {
         console.warn('Failed to load connections, showing only own posts:', error)
       }
@@ -186,11 +248,14 @@ export class PostService {
       while (allFilteredPosts.length < limit && attempts < maxAttempts) {
         attempts++
         
-        const result = await client.models.Post.list({
-          limit: limit * 2, // Get more posts since we'll filter them
-          nextToken: currentNextToken,
-          authMode: 'userPool'
-        })
+        const result = await withRetry(
+          () => client.models.Post.list({
+            limit: limit * 2, // Get more posts since we'll filter them
+            nextToken: currentNextToken,
+            authMode: 'userPool'
+          }),
+          { data: [], nextToken: undefined }
+        )
 
         if (!result.data || result.data.length === 0) {
           break // No more posts available
@@ -248,6 +313,31 @@ export class PostService {
               console.warn('Failed to regenerate image URLs for post:', post.id, error)
               // Fallback to stored URLs if regeneration fails
               freshImageUrls = (post.imageUrls || []).filter((url: any): url is string => url !== null)
+            }
+          }
+
+          let freshVideoUrls: string[] = []
+
+          // Regenerate video URLs from keys to ensure they're not expired
+          if (post.videoKeys && post.videoKeys.length > 0) {
+            try {
+              const { getImageUrl } = await import('@/utils/imageUtils')
+              const urlPromises = post.videoKeys
+                .filter((key: any): key is string => key !== null && key !== '')
+                .map(async (key: string) => {
+                  try {
+                    return await getImageUrl(key)
+                  } catch (error) {
+                    console.warn('Failed to get URL for video key:', key, error)
+                    return null
+                  }
+                })
+
+              const urls = await Promise.all(urlPromises)
+              freshVideoUrls = urls.filter((url): url is string => url !== null && url !== '')
+            } catch (error) {
+              console.warn('Failed to regenerate video URLs for post:', post.id, error)
+              freshVideoUrls = (post.videoUrls || []).filter((url: any): url is string => url !== null)
             }
           }
 
@@ -339,6 +429,9 @@ export class PostService {
             content: post.content || '',
             imageKeys: (post.imageKeys || []).filter((key: any): key is string => key !== null),
             imageUrls: freshImageUrls,
+            videoKeys: (post.videoKeys || []).filter((key: any): key is string => key !== null),
+            videoUrls: freshVideoUrls,
+            feeling: post.feeling || '',
             authorId: post.authorId || '',
             authorName: post.authorName || '',
             authorProfilePhoto: freshAuthorProfilePhoto,
@@ -392,7 +485,10 @@ export class PostService {
       const currentLikes = post.data.likes || 0
       const newLikes = alreadyLiked ? Math.max(0, currentLikes - 1) : currentLikes + 1
 
-      await (client.models.Post.update as any)({ id: postId, likes: newLikes })
+      const updateResult = await (client.models.Post.update as any)({ id: postId, likes: newLikes })
+      if (updateResult?.errors?.length) {
+        throw new Error(updateResult.errors[0].message || 'Failed to save like')
+      }
 
       // Update localStorage tracking
       const updated = alreadyLiked ? liked.filter(id => id !== postId) : [...liked, postId]
@@ -413,6 +509,65 @@ export class PostService {
       return liked.includes(postId)
     } catch {
       return false
+    }
+  }
+
+  /** Save/unsave a post for the current user (personal bookmark, not a shared count) */
+  static async toggleSavePost(postId: string): Promise<boolean> {
+    const { user } = await getCurrentUserProfile()
+    const storageKey = `saved_posts_${user.userId}`
+    const saved: string[] = JSON.parse(localStorage.getItem(storageKey) || '[]')
+    const alreadySaved = saved.includes(postId)
+    const updated = alreadySaved ? saved.filter(id => id !== postId) : [...saved, postId]
+    localStorage.setItem(storageKey, JSON.stringify(updated))
+    return !alreadySaved
+  }
+
+  static async isSavedByCurrentUser(postId: string): Promise<boolean> {
+    try {
+      const { user } = await getCurrentUserProfile()
+      const saved: string[] = JSON.parse(localStorage.getItem(`saved_posts_${user.userId}`) || '[]')
+      return saved.includes(postId)
+    } catch {
+      return false
+    }
+  }
+
+  /** Hide a single post from the current user's own feed */
+  static async hidePost(postId: string): Promise<void> {
+    const { user } = await getCurrentUserProfile()
+    const storageKey = `hidden_posts_${user.userId}`
+    const hidden: string[] = JSON.parse(localStorage.getItem(storageKey) || '[]')
+    if (!hidden.includes(postId)) {
+      localStorage.setItem(storageKey, JSON.stringify([...hidden, postId]))
+    }
+  }
+
+  static async getHiddenPostIds(): Promise<string[]> {
+    try {
+      const { user } = await getCurrentUserProfile()
+      return JSON.parse(localStorage.getItem(`hidden_posts_${user.userId}`) || '[]')
+    } catch {
+      return []
+    }
+  }
+
+  /** Mute an author so their posts no longer show in the current user's feed */
+  static async muteAuthor(authorId: string): Promise<void> {
+    const { user } = await getCurrentUserProfile()
+    const storageKey = `muted_authors_${user.userId}`
+    const muted: string[] = JSON.parse(localStorage.getItem(storageKey) || '[]')
+    if (!muted.includes(authorId)) {
+      localStorage.setItem(storageKey, JSON.stringify([...muted, authorId]))
+    }
+  }
+
+  static async getMutedAuthorIds(): Promise<string[]> {
+    try {
+      const { user } = await getCurrentUserProfile()
+      return JSON.parse(localStorage.getItem(`muted_authors_${user.userId}`) || '[]')
+    } catch {
+      return []
     }
   }
 
@@ -460,12 +615,15 @@ export class PostService {
       console.log('Loading photos for user:', targetUserId)
 
       // Get all posts for the user
-      const result = await client.models.Post.list({
-        filter: { 
-          authorId: { eq: targetUserId }
-        },
-        authMode: 'userPool'
-      })
+      const result = await withRetry(
+        () => client.models.Post.list({
+          filter: {
+            authorId: { eq: targetUserId }
+          },
+          authMode: 'userPool'
+        }),
+        { data: [] }
+      )
 
       if (!result.data || result.data.length === 0) {
         console.log('No posts found for user:', targetUserId)

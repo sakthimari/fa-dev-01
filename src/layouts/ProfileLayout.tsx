@@ -46,54 +46,17 @@ import {
   BsPersonX,
   BsThreeDots,
 } from 'react-icons/bs'
-import { FaPlus } from 'react-icons/fa6'
 
 import { PROFILE_MENU_ITEMS } from '@/assets/data/menu-items'
 
 import avatar7 from '@/assets/images/avatar/07.jpg'
 import background5 from '@/assets/images/bg/05.jpg'
 
-import { experienceData } from "@/assets/data/layout"
 import { Link, useLocation } from "react-router-dom"
 import FallbackLoading from "@/components/FallbackLoading"
 import Preloader from "@/components/Preloader"
 
-const Experience = () => {
-  return (
-    <Card>
-      <CardHeader className="d-flex justify-content-between border-0">
-        <h5 className="card-title">Experience</h5>
-        <Button variant="primary-soft" size="sm">
-          
-          <FaPlus />
-        </Button>
-      </CardHeader>
-      <CardBody className="position-relative pt-0">
-        {experienceData.map((experience, idx) => (
-          <div className="d-flex" key={idx}>
-            <div className="avatar me-3">
-              <span role="button">
-                
-                <img className="avatar-img rounded-circle" src={experience.logo} alt="" />
-              </span>
-            </div>
-            <div>
-              <h6 className="card-title mb-0">
-                <Link to=""> {experience.title} </Link>
-              </h6>
-              <p className="small">
-                {experience.description}
-                <Link className="btn btn-primary-soft btn-xs ms-2" to="">
-                  Edit
-                </Link>
-              </p>
-            </div>
-          </div>
-        ))}
-      </CardBody>
-    </Card>
-  )
-}
+import MotivationCard from '@/components/cards/MotivationCard'
 
 const Photos = () => {
   const [userPhotos, setUserPhotos] = useState<string[]>([]);
@@ -545,22 +508,22 @@ const Friends = () => {
     <Card>
       <CardHeader className="d-sm-flex justify-content-between align-items-center border-0">
         <CardTitle>
-          Friends {friendsCount > 0 && <span className="badge bg-secondary ms-2">{friendsCount}</span>}
+          Family members {friendsCount > 0 && <span className="badge bg-secondary ms-2">{friendsCount}</span>}
         </CardTitle>
         <Button variant="primary-soft" size="sm">
-          See all friends
+          See all members
         </Button>
       </CardHeader>
       <CardBody className="position-relative pt-0">
         {loading ? (
-          <p className="text-muted">Loading friends...</p>
+          <p className="text-muted">Loading family...</p>
         ) : friendsCount === 0 ? (
           <div>
-            <p className="text-muted">No friends yet. Invite friends to connect!</p>
+            <p className="text-muted">No family connected yet. Invite family to connect!</p>
           </div>
         ) : (
           <div>
-            <p className="small text-muted mb-3">Found {friendsCount} friends</p>
+            <p className="small text-muted mb-3">Found {friendsCount} family members</p>
             <Row className="g-3">
               {connections
                 .slice(0, 4)
@@ -879,15 +842,14 @@ const ProfileLayout = ({ children }: ChildrenType) => {
                   </Card>
                 </Col>
                 <Col md={6} lg={12}>
+                  <MotivationCard />
+                </Col>
+                <Col md={6} lg={12}>
                   <Friends />
-                </Col>              
+                </Col>
                 <Col md={6} lg={12}>
                   <Photos />
                 </Col>
-                  <Col md={6} lg={12}>
-                  <Experience />
-                </Col>
-               
               </Row>
             </Col>
           </Row>

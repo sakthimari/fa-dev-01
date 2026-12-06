@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button, Card, CardBody, CardHeader, CardTitle } from 'react-bootstrap'
 import { BsPersonCheckFill } from 'react-icons/bs'
-import { FaPlus } from 'react-icons/fa'
 import { getConnections } from '@/services/ConnectionService'
 import { ProfileService } from '@/services/ProfileService'
 import { useAuth } from '@/context/AuthProvider'
@@ -116,14 +115,14 @@ const Followers = () => {
     return (
       <Card>
         <CardHeader className="pb-0 border-0">
-          <CardTitle className="mb-0">Who to follow</CardTitle>
+          <CardTitle className="mb-0">Your family</CardTitle>
         </CardHeader>
         <CardBody>
           <div className="text-center py-3">
             <div className="spinner-border spinner-border-sm" role="status">
               <span className="visually-hidden">Loading...</span>
             </div>
-            <p className="mt-2 mb-0 small">Loading friends...</p>
+            <p className="mt-2 mb-0 small">Loading family...</p>
           </div>
         </CardBody>
       </Card>
@@ -133,14 +132,14 @@ const Followers = () => {
   return (
     <Card>
       <CardHeader className="pb-0 border-0">
-        <CardTitle className="mb-0">Who to follow</CardTitle>
+        <CardTitle className="mb-0">Your family</CardTitle>
       </CardHeader>
 
       <CardBody>
         {friends.length === 0 ? (
           <div className="text-center py-3">
             <p className="mb-0 text-muted">No connections yet</p>
-            <small>Connect with friends to see them here!</small>
+            <small>Connect with family to see them here!</small>
           </div>
         ) : (
           <>
@@ -169,13 +168,12 @@ const Followers = () => {
                   <p className="mb-0 small text-truncate">{friend.role}</p>
                 </div>
 
-                <Button 
-                  variant={friend.isConnected ? 'success' : 'primary-soft'} 
-                  className="rounded-circle icon-md ms-auto flex-centered"
-                  disabled={friend.isConnected}
+                <span
+                  className="rounded-circle icon-md ms-auto flex-centered bg-success bg-opacity-10 text-success"
+                  title="Connected"
                 >
-                  <span>{friend.isConnected ? <BsPersonCheckFill /> : <FaPlus />}</span>
-                </Button>
+                  <BsPersonCheckFill />
+                </span>
               </div>
             ))}
 

@@ -266,7 +266,7 @@ const ModernSignUpForm = () => {
         <p className="mb-4" style={{ fontSize: '14.5px', color: '#64748B' }}>
           Your account has been confirmed. You can now sign in.
           {invitationData?.inviterName && (
-            <><br /><strong>🎉 Great news!</strong> You'll see {invitationData.inviterName}'s friend request after signing in.</>
+            <><br /><strong>🎉 Great news!</strong> You'll see {invitationData.inviterName}'s family request after signing in.</>
           )}
         </p>
         <div className="mt-4">
@@ -306,7 +306,7 @@ const ModernSignUpForm = () => {
             <div>
               <strong>🎉 You're invited by {invitationData.inviterName}!</strong>
               <div className="small text-muted mt-1">
-                After creating your account, you'll automatically see {invitationData.inviterName}'s friend request.
+                After creating your account, you'll automatically see {invitationData.inviterName}'s family request.
               </div>
             </div>
           </div>

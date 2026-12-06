@@ -66,7 +66,7 @@ const NotificationDropdown = () => {
 
           return {
             id: `invitation-${invitation.id}`,
-            title: `${inviterName} sent you a friend request`,
+            title: `${inviterName} sent you a family request`,
             description: 'Wants to connect with you',
             time: new Date(invitation.sentAt || Date.now()),
             isFriendRequest: true,

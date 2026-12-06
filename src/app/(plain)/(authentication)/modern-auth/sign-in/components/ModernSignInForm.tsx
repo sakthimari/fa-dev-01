@@ -164,7 +164,7 @@ const ModernSignInForm = () => {
             <div>
               <strong>🎉 You're invited by {invitationData.inviterName}!</strong>
               <div className="small text-muted mt-1">
-                Sign in to accept {invitationData.inviterName}'s friend request.
+                Sign in to accept {invitationData.inviterName}'s family request.
               </div>
             </div>
           </div>

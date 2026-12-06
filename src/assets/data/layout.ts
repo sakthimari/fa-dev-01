@@ -42,12 +42,12 @@ export const profilePanelLinksData1: ProfilePanelLink[] = [
   },
   {
     image: handshakeImg,
-    name: 'Friends',
+    name: 'Family',
     link: '/friends',
   },
   {
     image: chatAltImg,
-    name: 'Organization',
+    name: 'Family Groups',
     link: '/organization',
   },
   {

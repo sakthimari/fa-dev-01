@@ -91,7 +91,7 @@ const InviteFriendsEmail = () => {
         className="d-flex align-items-center"
       >
         <BsPersonPlus className="me-2" />
-        Invite Friends
+        Invite Family
       </Button>
 
       {/* Invite Modal */}
@@ -99,7 +99,7 @@ const InviteFriendsEmail = () => {
         <Modal.Header closeButton>
           <Modal.Title>
             <BsPersonPlus className="me-2" />
-            Invite Friend
+            Invite Family
           </Modal.Title>
         </Modal.Header>
         <Modal.Body>
@@ -108,13 +108,13 @@ const InviteFriendsEmail = () => {
               {alertMessage}
             </Alert>
           )}
-          
+
           <Form>
             <Form.Group className="mb-3">
-              <Form.Label>Friend's Name (Optional)</Form.Label>
+              <Form.Label>Family Member's Name (Optional)</Form.Label>
               <Form.Control
                 type="text"
-                placeholder="Enter friend's name"
+                placeholder="Enter their name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
               />
@@ -123,7 +123,7 @@ const InviteFriendsEmail = () => {
               <Form.Label>Email Address *</Form.Label>
               <Form.Control
                 type="email"
-                placeholder="Enter friend's email"
+                placeholder="Enter their email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -139,13 +139,13 @@ const InviteFriendsEmail = () => {
                 onChange={(e) => setMessage(e.target.value)}
               />
               <Form.Text className="text-muted">
-                This message will be included in the email invitation sent to your friend.
+                This message will be included in the email invitation sent to them.
               </Form.Text>
             </Form.Group>
-            
+
             <div className="bg-info bg-opacity-10 p-3 rounded mb-3">
               <small className="text-info">
-                <strong>How it works:</strong> An email invitation will be sent to your friend with options to accept or decline your connection request. If they accept, you'll be connected!
+                <strong>How it works:</strong> An email invitation will be sent to them with options to accept or decline your connection request. If they accept, you'll be connected!
               </small>
             </div>
             

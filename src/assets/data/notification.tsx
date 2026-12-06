@@ -13,7 +13,7 @@ import logo8 from '@/assets/images/logo/08.svg'
 export const notificationData: NotificationType[] = [
   {
     id: '151',
-    title: 'Judy Nguyen sent you a friend request.',
+    title: 'Judy Nguyen sent you a family request.',
     avatar: avatar1,
     time: addOrSubtractMinutesFromDate(1),
     isFriendRequest: true,

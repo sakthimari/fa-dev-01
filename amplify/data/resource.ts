@@ -71,6 +71,9 @@ const schema = a.schema({
       content: a.string(),
       imageKeys: a.string().array(),
       imageUrls: a.string().array(),
+      videoKeys: a.string().array(),
+      videoUrls: a.string().array(),
+      feeling: a.string(),
       authorId: a.string(),
       authorName: a.string(),
       authorProfilePhoto: a.string(),
@@ -79,7 +82,7 @@ const schema = a.schema({
       likes: a.integer().default(0),
       comments: a.integer().default(0),
     })
-    .authorization((allow) => [allow.owner(), allow.authenticated().to(["read"])])
+    .authorization((allow) => [allow.owner(), allow.authenticated().to(["read", "update"])])
     .secondaryIndexes((index) => [index("authorId")]),
 
   Comment: a
