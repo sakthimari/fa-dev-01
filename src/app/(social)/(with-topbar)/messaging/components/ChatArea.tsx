@@ -1,263 +1,164 @@
-
-import { messages } from '@/assets/data/other'
-import { useChatContext } from '@/context/useChatContext'
-import type { ChatMessageType, UserType } from '@/types/data'
-import { addOrSubtractMinutesFromDate } from '@/utils/date'
-import { yupResolver } from '@hookform/resolvers/yup'
+import { useEffect, useRef, useState } from 'react'
+import { Button, Card, CardBody, CardFooter } from 'react-bootstrap'
+import { FaPaperPlane } from 'react-icons/fa'
 import clsx from 'clsx'
-import data from '@emoji-mart/data'
-import EmojiPicker from '@emoji-mart/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Button,
-  Card,
-  CardBody,
-  CardFooter,
-  Dropdown,
-  DropdownDivider,
-  DropdownItem,
-  DropdownMenu,
-  DropdownToggle,
-  OverlayTrigger,
-  Tooltip,
-} from 'react-bootstrap'
-import { useForm } from 'react-hook-form'
-import { BsArchive, BsCameraVideoFill, BsCheckLg, BsMicMute, BsPersonCheck, BsTelephoneFill, BsThreeDotsVertical, BsTrash } from 'react-icons/bs'
-import { FaCircle, FaPaperclip, FaPaperPlane } from 'react-icons/fa'
-import * as yup from 'yup'
+import { getCurrentUser } from 'aws-amplify/auth'
+import { MessageService, type ChatMessage, type ConversationSummary } from '@/services/MessageService'
 
-import avatar10 from '@/assets/images/avatar/10.jpg'
-import TextFormInput from '@/components/form/TextFormInput'
-import SimplebarReactClient from '@/components/wrappers/SimplebarReactClient'
-import { FaCheck, FaCheckDouble, FaFaceSmile } from 'react-icons/fa6'
-import { useLayoutContext } from '@/context/useLayoutContext'
+const formatTime = (dateString: string) => {
+  try {
+    return new Date(dateString).toLocaleString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })
+  } catch {
+    return ''
+  }
+}
 
-const AlwaysScrollToBottom = () => {
+const AlwaysScrollToBottom = ({ dep }: { dep: unknown }) => {
   const elementRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (elementRef?.current?.scrollIntoView) elementRef.current.scrollIntoView({ behavior: 'smooth' })
-  })
+    elementRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [dep])
   return <div ref={elementRef} />
 }
 
-const UserMessage = ({ message, toUser }: { message: ChatMessageType; toUser: UserType }) => {
-  const received = message.from.id === toUser.id
-  return (
-    <div className={clsx('d-flex mb-1', { 'justify-content-end text-end': received })}>
-      <div className="flex-shrink-0 avatar avatar-xs me-2">
-        {!received && <img className="avatar-img rounded-circle" src={message.from.avatar} alt="" />}
-      </div>
-      <div className="flex-grow-1">
-        <div className="w-100">
-          <div className={clsx('d-flex flex-column', received ? 'align-items-end' : 'align-items-start')}>
-            {message.image ? (
-              <div className="bg-light text-secondary p-2 px-3 rounded-2">
-                <p className="small mb-0">{message.message}</p>
-                <Card className="shadow-none p-2 border border-2 rounded mt-2">
-                  <img width={87} height={91} src={message.image} alt="image" />
-                </Card>
-              </div>
-            ) : (
-              <div className={clsx('p-2 px-3 rounded-2', received ? 'bg-primary text-white' : 'bg-light text-secondary')}>{message.message}</div>
-            )}
-            {message.isRead ? (
-              <div className="d-flex my-2">
-                <div className="small text-secondary">
-                  {message.sentOn.toLocaleString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}
-                </div>
-                <div className="small ms-2">
-                  <FaCheckDouble className="text-info" />
-                </div>
-              </div>
-            ) : message.isSend ? (
-              <div className="d-flex my-2">
-                <div className="small text-secondary">
-                  {message.sentOn.toLocaleString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}
-                </div>
-                <div className="small ms-2">
-                  <FaCheck />
-                </div>
-              </div>
-            ) : (
-              <div className="small my-2">{message.sentOn.toLocaleString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}</div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
+interface ChatAreaProps {
+  conversation: ConversationSummary | null
+  onBack?: () => void
 }
 
-const ChatArea = () => {
-  const { activeChat } = useChatContext()
-  const { theme } = useLayoutContext()
-  const [userMessages, setUserMessages] = useState<ChatMessageType[]>([])
-  const messageSchema = yup.object({
-    newMessage: yup.string().required('Please enter message'),
-  })
-
-  const { reset, handleSubmit, control } = useForm({
-    resolver: yupResolver(messageSchema),
-  })
-
-  const [toUser] = useState<UserType>({
-    id: '108',
-    lastActivity: addOrSubtractMinutesFromDate(0),
-    lastMessage: 'Hey! Okay, thank you for letting me know. See you!',
-    status: 'online',
-    avatar: avatar10,
-    mutualCount: 30,
-    name: 'Judy Nguyen',
-    role: 'web',
-  })
-
-  const getMessagesForUser = useCallback(() => {
-    if (activeChat) {
-      setUserMessages(
-        messages.filter((m) => (m.to.id === toUser.id && m.from.id === activeChat.id) || (toUser.id === m.from.id && m.to.id === activeChat.id)),
-      )
-    }
-  }, [activeChat, toUser])
+const ChatArea = ({ conversation, onBack }: ChatAreaProps) => {
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [loading, setLoading] = useState(false)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
 
   useEffect(() => {
-    getMessagesForUser()
-  }, [activeChat])
+    getCurrentUser().then((u) => setCurrentUserId(u.userId))
+  }, [])
 
-  const sendChatMessage = (values: { newMessage?: string }) => {
-    if (activeChat) {
-      const newUserMessages = [...userMessages]
-      newUserMessages.push({
-        id: (userMessages.length + 1).toString(),
-        from: toUser,
-        to: activeChat,
-        message: values.newMessage ?? '',
-        sentOn: addOrSubtractMinutesFromDate(-0.1),
-      })
-      setTimeout(() => {
-        const otherNewMessages = [...newUserMessages]
-        otherNewMessages.push({
-          id: (userMessages.length + 2).toString(),
-          from: activeChat,
-          to: toUser,
-          message: values.newMessage ?? '',
-          sentOn: addOrSubtractMinutesFromDate(0),
-        })
-        setUserMessages(otherNewMessages)
-      }, 1000)
-      setUserMessages(newUserMessages)
-      reset()
+  useEffect(() => {
+    if (!conversation) return
+    let cancelled = false
+
+    const load = async () => {
+      setLoading(true)
+      try {
+        const data = await MessageService.getMessagesWith(conversation.userId)
+        if (!cancelled) setMessages(data)
+        await MessageService.markConversationRead(conversation.userId)
+      } catch (error) {
+        console.error('Error loading conversation:', error)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    load()
+
+    const unsubscribe = MessageService.subscribeToNewMessages((message) => {
+      if (message.senderId === conversation.userId || message.recipientId === conversation.userId) {
+        setMessages((prev) => (prev.some((m) => m.id === message.id) ? prev : [...prev, message]))
+      }
+    })
+
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [conversation?.userId])
+
+  const handleSend = async () => {
+    if (!conversation || !draft.trim()) return
+    setSending(true)
+    try {
+      const sent = await MessageService.sendMessage(conversation.userId, draft.trim())
+      setMessages((prev) => [...prev, sent])
+      setDraft('')
+    } catch (error) {
+      console.error('Error sending message:', error)
+    } finally {
+      setSending(false)
     }
   }
-  if (activeChat) {
-    const { avatar, name } = activeChat
+
+  if (!conversation) {
     return (
-      <Card className="card-chat rounded-start-lg-0 border-start-lg-0">
-        <CardBody className="h-100">
-          <div className="h-100">
-            <div className="d-sm-flex justify-content-between align-items-center">
-              <div className="d-flex mb-2 mb-sm-0">
-                <div className="flex-shrink-0 avatar me-2">
-                  <img className="avatar-img rounded-circle" src={avatar} alt="" />
-                </div>
-                <div className="d-block flex-grow-1">
-                  <h6 className="mb-0 mt-1">{name}</h6>
-                  <div className="small text-secondary">
-                    <FaCircle className={`text-${activeChat.status === 'offline' ? 'danger' : 'success'} me-1`} />
-                    {activeChat.status}
-                  </div>
-                </div>
-              </div>
-              <div className="d-flex align-items-center">
-                <OverlayTrigger placement="top" overlay={<Tooltip>Audio call</Tooltip>}>
-                  <Button variant="primary-soft" className="icon-md rounded-circle me-2 px-2">
-                    <BsTelephoneFill />
-                  </Button>
-                </OverlayTrigger>
-                <OverlayTrigger placement="top" overlay={<Tooltip>Video call</Tooltip>}>
-                  <Button variant="primary-soft" className="icon-md rounded-circle me-2 px-2">
-                    <BsCameraVideoFill />
-                  </Button>
-                </OverlayTrigger>
-                <Dropdown>
-                  <DropdownToggle as="a" className="icon-md rounded-circle btn btn-primary-soft me-2 px-2 content-none" role="button">
-                    <BsThreeDotsVertical />
-                  </DropdownToggle>
-                  <DropdownMenu className="dropdown-menu-end" aria-labelledby="chatcoversationDropdown">
-                    <li>
-                      <DropdownItem>
-                        <BsCheckLg className="me-2 fw-icon" />
-                        Mark as read
-                      </DropdownItem>
-                    </li>
-                    <li>
-                      <DropdownItem>
-                        <BsMicMute className="me-2 fw-icon" />
-                        Mute conversation
-                      </DropdownItem>
-                    </li>
-                    <li>
-                      <DropdownItem>
-                        <BsPersonCheck className="me-2 fw-icon" />
-                        View profile
-                      </DropdownItem>
-                    </li>
-                    <li>
-                      <DropdownItem>
-                        <BsTrash className="me-2 fw-icon" />
-                        Delete chat
-                      </DropdownItem>
-                    </li>
-                    <DropdownDivider />
-                    <li>
-                      <DropdownItem>
-                        <BsArchive className="me-2 fw-icon" />
-                        Archive chat
-                      </DropdownItem>
-                    </li>
-                  </DropdownMenu>
-                </Dropdown>
-              </div>
-            </div>
-
-            <hr />
-
-            <SimplebarReactClient className="chat-conversation-content">
-              <div className="text-center small my-2">Jul 16, 2022, 06:15 am</div>
-              {userMessages.map((message) => (
-                <UserMessage message={message} key={message.id} toUser={toUser} />
-              ))}
-              <AlwaysScrollToBottom />
-            </SimplebarReactClient>
-          </div>
+      <Card className="card-chat rounded-start-lg-0 border-start-lg-0 h-100">
+        <CardBody className="d-flex align-items-center justify-content-center text-muted">
+          Select a family member to start chatting
         </CardBody>
-        <CardFooter>
-          <form onSubmit={handleSubmit(sendChatMessage)} className="d-sm-flex align-items-end">
-            <TextFormInput
-              className="mb-sm-0 mb-3"
-              name="newMessage"
-              control={control}
-              placeholder="Type a message"
-              noValidate
-              containerClassName="w-100"
-            />
-            <Dropdown drop="up">
-              <DropdownToggle type="button" className="btn h-100 btn-sm btn-danger-soft ms-2  border border-transparent  content-none">
-                <FaFaceSmile className="fs-6" />
-              </DropdownToggle>
-              <DropdownMenu className="p-0 rounded-4">
-                <EmojiPicker data={data} theme={theme} onEmojiSelect={(e: any) => console.info(e.native)} />
-              </DropdownMenu>
-            </Dropdown>
-            <Button variant="secondary-soft" size="sm" className="ms-2">
-              <FaPaperclip className="fs-6" />
-            </Button>
-            <Button variant="primary" type="submit" size="sm" className="ms-2">
-              <FaPaperPlane className="fs-6" />
-            </Button>
-          </form>
-        </CardFooter>
       </Card>
     )
   }
+
+  return (
+    <Card className="card-chat rounded-start-lg-0 border-start-lg-0">
+      <CardBody className="h-100">
+        <div className="h-100 d-flex flex-column">
+          <div className="d-flex align-items-center mb-2">
+            {onBack && (
+              <Button variant="link" className="d-lg-none p-0 me-2" onClick={onBack}>
+                ←
+              </Button>
+            )}
+            <div className="flex-shrink-0 avatar me-2">
+              <img
+                className="avatar-img rounded-circle"
+                src={conversation.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(conversation.name)}`}
+                alt={conversation.name}
+              />
+            </div>
+            <h6 className="mb-0">{conversation.name}</h6>
+          </div>
+
+          <hr />
+
+          <div className="flex-grow-1 overflow-auto" style={{ minHeight: 0 }}>
+            {loading ? (
+              <p className="text-muted small text-center">Loading messages...</p>
+            ) : messages.length === 0 ? (
+              <p className="text-muted small text-center">No messages yet. Say hello!</p>
+            ) : (
+              messages.map((message) => {
+                const mine = message.senderId === currentUserId
+                return (
+                  <div className={clsx('d-flex mb-2', { 'justify-content-end text-end': mine })} key={message.id}>
+                    <div
+                      className={clsx('p-2 px-3 rounded-2', mine ? 'bg-primary text-white' : 'bg-light text-secondary')}
+                      style={{ maxWidth: '75%' }}
+                    >
+                      <div>{message.content}</div>
+                      <div className={clsx('small mt-1', mine ? 'text-white-50' : 'text-muted')}>{formatTime(message.createdAt)}</div>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+            <AlwaysScrollToBottom dep={messages.length} />
+          </div>
+        </div>
+      </CardBody>
+      <CardFooter>
+        <form
+          className="d-flex align-items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            handleSend()
+          }}
+        >
+          <input
+            className="form-control"
+            placeholder="Type a message"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            disabled={sending}
+          />
+          <Button variant="primary" type="submit" size="sm" disabled={sending || !draft.trim()}>
+            <FaPaperPlane className="fs-6" />
+          </Button>
+        </form>
+      </CardFooter>
+    </Card>
+  )
 }
 export default ChatArea

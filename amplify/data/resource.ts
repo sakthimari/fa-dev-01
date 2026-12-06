@@ -162,6 +162,37 @@ const schema = a.schema({
     })
     .authorization((allow) => [allow.owner(), allow.authenticated().to(["read"])])
     .secondaryIndexes((index) => [index("eventId"), index("userId")]),
+
+  // A photo/video story that disappears after 24 hours
+  Story: a
+    .model({
+      authorId: a.string().required(),
+      authorName: a.string(),
+      authorProfilePhoto: a.string(),
+      mediaKey: a.string().required(),
+      mediaUrl: a.string(),
+      mediaType: a.string().default('image'), // 'image' | 'video'
+      caption: a.string(),
+      createdAt: a.datetime(),
+      expiresAt: a.datetime().required(),
+    })
+    .authorization((allow) => [allow.owner(), allow.authenticated().to(["read"])])
+    .secondaryIndexes((index) => [index("authorId")]),
+
+  // A direct message between two family members. Conversations are derived
+  // client-side by grouping on (senderId, recipientId) rather than a
+  // separate Conversation model.
+  Message: a
+    .model({
+      senderId: a.string().required(),
+      senderName: a.string(),
+      recipientId: a.string().required(),
+      content: a.string().required(),
+      createdAt: a.datetime(),
+      read: a.boolean().default(false),
+    })
+    .authorization((allow) => [allow.owner(), allow.authenticated().to(["read", "create", "update"])])
+    .secondaryIndexes((index) => [index("senderId"), index("recipientId")]),
 });
 
 export type Schema = ClientSchema<typeof schema>;
