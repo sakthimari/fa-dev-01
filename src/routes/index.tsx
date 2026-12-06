@@ -56,7 +56,6 @@ const HelpPage = lazy(() => import('@/app/(social)/help/page'))
 const HelpDetails = lazy(() => import('@/app/(social)/help/details/page'))
 const NotificationPage = lazy(() => import('@/app/(social)/(with-topbar)/notifications/page'))
 const Friends = lazy(() => import('@/app/(social)/friends/page'))
-const Organization = lazy(() => import('@/app/(social)/organization/page'))
 
 //auth routes
 const SignIn = lazy(() => import('@/app/(plain)/(authentication)/auth/sign-in/page'))
@@ -282,11 +281,6 @@ export  const socialWithTopbarRoutes: RoutesProps[] = [
     path: '/friends',
     name: 'Family',
     element: <Friends />,
-  },
-  {
-    path: '/organization',
-    name: 'Family Groups',
-    element: <Organization />,
   },
   {
     path: '/events',
