@@ -1,11 +1,13 @@
 import { Card, CardBody, CardHeader, CardTitle, Col, Row } from 'react-bootstrap'
 import Stories from './components/Stories'
 import RealFeeds from './components/RealFeeds'
+// import FriendsList from '@/components/FriendsList'
+// import PhotoUploadCard from './components/PhotoUploadCard'
 import Followers from './components/Followers'
-import PhotoUploadCard from './components/PhotoUploadCard'
 import CreatePostCard from '@/components/cards/CreatePostCard'
 import { Link } from 'react-router-dom'
 import LoadContentButton from '@/components/LoadContentButton'
+// import PhotoUploadCard from './components/PhotoUploadCard'
 
 const Home = () => {
   return (
@@ -19,12 +21,12 @@ const Home = () => {
       <Col lg={3}>
         <Row className="g-4">
           <Col sm={6} lg={12}>
-            <Followers />
+             <Followers />
           </Col>
 
-          <Col sm={6} lg={12}>
+          {/* { <Col sm={6} lg={12}>
             <PhotoUploadCard />
-          </Col>
+          </Col> } */}
 
           <Col sm={6} lg={12}>
             <Card>

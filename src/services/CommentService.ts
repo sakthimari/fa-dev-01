@@ -1,8 +1,26 @@
 import { generateClient } from 'aws-amplify/data';
-import { getCurrentUser } from 'aws-amplify/auth';
+import { getCurrentUser, fetchUserAttributes } from 'aws-amplify/auth';
 import type { Schema } from '../../amplify/data/resource';
-import { ProfileService } from './ProfileService';
-import { getImageUrl } from '../utils/imageUtils';
+import { ProfilePhotoService } from './ProfilePhotoService';
+import { commentEvents } from '../utils/commentEvents';
+
+/** Get current user's profile by matching owner field (email-based Cognito) */
+async function getCurrentUserProfile() {
+  const user = await getCurrentUser();
+  let email = user.signInDetails?.loginId || '';
+  try {
+    const attrs = await fetchUserAttributes();
+    email = attrs.email || email;
+  } catch { /* ignore */ }
+
+  const { data: allProfiles } = await client.models.UserProfile.list({ limit: 200 });
+  const profile = (allProfiles || []).find(p => {
+    const owner = p.owner || '';
+    return owner === user.username || owner === email || owner === user.userId ||
+      owner.startsWith(user.username + '::') || owner.startsWith(user.userId + '::');
+  });
+  return { user, email, profile: profile || null };
+}
 
 const client = generateClient<Schema>();
 
@@ -29,53 +47,28 @@ export class CommentService {
    */
   static async createComment(input: CreateCommentInput): Promise<CommentData | null> {
     try {
-      console.log('Creating comment with input:', input);
-      
-      // Get current user
-      console.log('Step 1: Getting current user...');
-      const user = await getCurrentUser();
-      console.log('Current user:', user);
-      
-      if (!user || !user.userId) {
-        console.error('No user or userId found');
+      const { user, email, profile } = await getCurrentUserProfile();
+
+      if (!user?.userId) {
+        console.error('No authenticated user');
         return null;
       }
-      
-      // Get user profile for author info
-      console.log('Step 2: Getting user profile...');
-      let userProfile;
-      try {
-        userProfile = await client.models.UserProfile.list({
-          filter: { 
-            owner: { eq: user.userId }
-          }
-        });
-        console.log('Profile query result:', userProfile);
-      } catch (error) {
-        console.warn('Failed to get user profile by owner, trying by id:', error);
-        userProfile = await client.models.UserProfile.list({
-          filter: { id: { eq: user.userId } }
-        });
-        console.log('Profile query result (by id):', userProfile);
-      }
-      
-      const profile = userProfile.data[0];
-      console.log('User profile:', profile);
-      
+
+      // Build author name — guard against null/undefined fields
       let authorName = 'Anonymous User';
-      let authorProfilePhoto = null;
-      
-      if (!profile) {
-        console.warn('User profile not found, using fallback author info');
-        // Use user data from auth if profile not found
-        if (user.signInDetails?.loginId) {
-          authorName = user.signInDetails.loginId.split('@')[0]; // Use email prefix
-        } else if ((user as any).username) {
-          authorName = (user as any).username;
-        }
+      if (profile?.firstName || profile?.lastName) {
+        authorName = `${profile.firstName || ''} ${profile.lastName || ''}`.trim();
       } else {
-        authorName = `${profile.firstName} ${profile.lastName}`;
-        authorProfilePhoto = profile.profilePhotoUrl || null;
+        const emailPart = (email || '').split('@')[0];
+        authorName = emailPart.charAt(0).toUpperCase() + emailPart.slice(1) || 'Anonymous User';
+      }
+
+      // Get profile photo with fallback avatar
+      let authorProfilePhoto: string | null = null;
+      try {
+        authorProfilePhoto = await ProfilePhotoService.getProfilePhotoWithFallback(user.userId, authorName);
+      } catch {
+        authorProfilePhoto = profile?.profilePhotoUrl || null;
       }
       
       console.log('Step 3: Preparing comment data...');
@@ -99,14 +92,27 @@ export class CommentService {
       console.log('Response errors:', response.errors);
 
       if (response.data) {
-        console.log('Comment created successfully:', response.data);
+        console.log('✅ Comment created successfully:', response.data);
         
         // Increment comment count on the post
         await this.incrementPostCommentCount(input.postId);
         
         // Generate fresh profile photo URL
         const commentWithFreshUrl = await this.generateFreshCommentUrls([response.data]);
-        return commentWithFreshUrl[0] || null;
+        const finalComment = commentWithFreshUrl[0] || null;
+        
+        console.log('🎉 Final comment with fresh URLs:', finalComment);
+        
+        // Emit comment added event for real-time updates
+        if (finalComment) {
+          commentEvents.emit('commentAdded', {
+            postId: input.postId,
+            comment: finalComment
+          });
+          console.log('📡 Comment event emitted for real-time updates');
+        }
+        
+        return finalComment;
       } else {
         console.error('Comment creation failed - no data in response:', response);
         console.error('Response errors:', response.errors);
@@ -136,8 +142,20 @@ export class CommentService {
    */
   static async getCommentsByPostId(postId: string): Promise<CommentData[]> {
     try {
-      console.log('Fetching comments for post:', postId);
+      console.log('🔍 Fetching comments for post:', postId);
       
+      // Get current user for logging
+      let currentUserId = 'unknown';
+      try {
+        const user = await getCurrentUser();
+        currentUserId = user.userId;
+      } catch (error) {
+        console.warn('Could not get current user for comment fetching:', error);
+      }
+      
+      console.log('👤 Current user requesting comments:', currentUserId);
+      
+      // Primary strategy: Standard query with postId filter
       const response = await client.models.Comment.list({
         filter: {
           postId: {
@@ -146,19 +164,69 @@ export class CommentService {
         }
       });
 
-      if (response.data) {
+      console.log('📋 Primary query response:', {
+        dataLength: response.data?.length || 0,
+        hasData: !!response.data,
+        errors: response.errors
+      });
+
+      let comments = response.data || [];
+
+      // Fallback strategy: If no comments found or errors, try client-side filtering
+      if (comments.length === 0 || (response.errors && response.errors.length > 0)) {
+        console.log('🔄 Primary query returned no results or had errors, trying fallback strategy...');
+        
+        try {
+          const allCommentsResponse = await client.models.Comment.list();
+          if (allCommentsResponse.data) {
+            const filteredComments = allCommentsResponse.data.filter(comment => 
+              comment.postId === postId
+            );
+            
+            console.log('🎯 Fallback strategy results:', {
+              allComments: allCommentsResponse.data.length,
+              filteredForPost: filteredComments.length
+            });
+            
+            if (filteredComments.length > comments.length) {
+              console.log('✅ Fallback strategy found more comments, using those');
+              comments = filteredComments;
+            }
+          }
+        } catch (fallbackError) {
+          console.warn('⚠️ Fallback strategy also failed:', fallbackError);
+        }
+      }
+
+      if (comments && comments.length > 0) {
+        console.log('💬 Comment details:');
+        comments.forEach((comment, index) => {
+          console.log(`  Comment ${index + 1}:`, {
+            id: comment.id,
+            authorId: comment.authorId,
+            authorName: comment.authorName,
+            content: comment.content?.substring(0, 50) + '...',
+            createdAt: comment.createdAt
+          });
+        });
+
         // Generate fresh URLs for all comments
-        const commentsWithFreshUrls = await this.generateFreshCommentUrls(response.data);
+        const commentsWithFreshUrls = await this.generateFreshCommentUrls(comments);
         
         // Sort by creation date (newest first)
-        return commentsWithFreshUrls.sort((a, b) => 
+        const sortedComments = commentsWithFreshUrls.sort((a, b) => 
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
+        
+        console.log('✅ Successfully processed', sortedComments.length, 'comments for post:', postId);
+        
+        return sortedComments;
       }
       
+      console.log('⚠️ No comment data returned for post:', postId);
       return [];
     } catch (error) {
-      console.error('Error fetching comments:', error);
+      console.error('❌ Error fetching comments for post:', postId, error);
       return [];
     }
   }
@@ -193,20 +261,17 @@ export class CommentService {
       comments.map(async (comment) => {
         let freshProfilePhotoUrl = comment.authorProfilePhoto;
         
-        if (comment.authorProfilePhoto) {
-          try {
-            // Try to get fresh URL from ProfileService first
-            const profileData = await ProfileService.getProfileByUserId(comment.authorId);
-            if (profileData?.profilePhotoUrl) {
-              freshProfilePhotoUrl = profileData.profilePhotoUrl;
-            } else {
-              // Fallback to direct S3 URL generation
-              freshProfilePhotoUrl = await getImageUrl(comment.authorProfilePhoto);
-            }
-          } catch (error) {
-            console.warn('Could not generate fresh profile photo URL for comment:', error);
-            freshProfilePhotoUrl = comment.authorProfilePhoto;
-          }
+        try {
+          // Use ProfilePhotoService to get profile photo with fallback
+          freshProfilePhotoUrl = await ProfilePhotoService.getProfilePhotoWithFallback(
+            comment.authorId, 
+            comment.authorName
+          );
+          console.log(`Got fresh profile photo for ${comment.authorName}:`, freshProfilePhotoUrl);
+        } catch (error) {
+          console.warn('Could not generate fresh profile photo URL for comment:', error);
+          // Keep original URL as fallback
+          freshProfilePhotoUrl = comment.authorProfilePhoto;
         }
 
         return {
@@ -281,6 +346,59 @@ export class CommentService {
     } catch (error) {
       console.error('Error getting comment count:', error);
       return 0;
+    }
+  }
+
+  /**
+   * Debug method to test comment permissions
+   */
+  static async debugCommentPermissions(postId: string): Promise<any> {
+    try {
+      console.group('🔐 Comment Permissions Debug');
+      
+      const user = await getCurrentUser();
+      console.log('Current user:', {
+        userId: user.userId,
+        email: user.signInDetails?.loginId
+      });
+      
+      // Test reading comments
+      const comments = await this.getCommentsByPostId(postId);
+      console.log('Can read comments:', comments.length > 0 ? '✅' : '⚠️ No comments or permission denied');
+      
+      // Test creating a comment (dry run)
+      console.log('Testing comment creation permissions...');
+      
+      const testInput = {
+        content: `Test comment from ${user.userId} at ${new Date().toISOString()}`,
+        postId: postId
+      };
+      
+      try {
+        const testComment = await this.createComment(testInput);
+        console.log('Can create comments:', testComment ? '✅' : '❌');
+        
+        // Clean up test comment if created
+        if (testComment && testComment.id) {
+          await this.deleteComment(testComment.id, postId);
+          console.log('Test comment cleaned up');
+        }
+        
+      } catch (createError) {
+        console.log('Cannot create comments:', '❌', (createError as any)?.message || createError);
+      }
+      
+      console.groupEnd();
+      
+      return {
+        userId: user.userId,
+        canRead: comments.length >= 0, // True if no error occurred
+        testResults: 'Check console for details'
+      };
+      
+    } catch (error) {
+      console.error('Debug permissions failed:', error);
+      return { error: (error as any)?.message || 'Unknown error' };
     }
   }
 }

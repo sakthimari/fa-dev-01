@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { Button, Card, CardBody, CardFooter, CardHeader, Dropdown, DropdownMenu, DropdownToggle } from 'react-bootstrap'
 import { BsBellFill } from 'react-icons/bs'
 import { generateClient } from 'aws-amplify/api'
-import { getUrl } from 'aws-amplify/storage'
+import { getImageUrl } from '@/utils/imageUtils'
 import { useAuth } from '@/context/AuthProvider'
 import type { NotificationType } from '@/types/data'
 import type { Schema } from '@/../amplify/data/resource'
@@ -19,34 +19,10 @@ const NotificationDropdown = () => {
   const [unreadCount, setUnreadCount] = useState(0)
   const [loading, setLoading] = useState(false)
 
-  // Helper function to get proper avatar URL from S3 key
-  const getAvatarUrl = async (avatarKey: string): Promise<string | undefined> => {
-    try {
-      if (!avatarKey) return undefined
-      
-      // Normalize: if presigned URL, extract key after /public/
-      if (avatarKey.includes('amazonaws.com')) {
-        const url = new URL(avatarKey)
-        const path = url.pathname.startsWith('/') ? url.pathname.slice(1) : url.pathname
-        avatarKey = path.startsWith('public/') ? path.slice('public/'.length) : path
-      }
-
-      // If key already includes folder, use as-is; otherwise, assume it's missing folder
-      const normalizedKey = avatarKey.startsWith('profile-photos/') ? avatarKey : `profile-photos/${avatarKey}`
-      
-      // Generate fresh URL using Amplify Storage
-      const result = await getUrl({
-        key: normalizedKey,
-        options: {
-          accessLevel: 'guest'
-        }
-      })
-      
-      return result.url.toString()
-    } catch (error) {
-      console.error('Error getting avatar URL:', error)
-      return undefined
-    }
+  // Helper function to get proper avatar URL from S3 path
+  const getAvatarUrl = async (avatarPath: string): Promise<string | undefined> => {
+    const url = await getImageUrl(avatarPath)
+    return url || undefined
   }
 
   // Function to fetch notifications from database
@@ -78,38 +54,29 @@ const NotificationDropdown = () => {
 
       console.log('Found invitations:', invitations.data?.length || 0)
 
-      // Convert invitations to notifications
-      const notifications: NotificationType[] = []
+      // Convert invitations to notifications — fetch all avatars in parallel
+      if (!invitations.data?.length) return []
 
-      if (invitations.data) {
-        for (const invitation of invitations.data) {
-          try {
-            // Use real inviterName and get proper avatar URL
-            const inviterName = invitation.inviterName || 'Unknown User'
-            const avatarUrl = invitation.inviterAvatar ? await getAvatarUrl(invitation.inviterAvatar) : undefined
+      const notifications = await Promise.all(
+        invitations.data.map(async (invitation) => {
+          const inviterName = invitation.inviterName || 'Unknown User'
+          const avatarUrl = invitation.inviterAvatar
+            ? await getAvatarUrl(invitation.inviterAvatar).catch(() => undefined)
+            : undefined
 
-            console.log('Processing invitation from:', inviterName, 'Avatar:', avatarUrl);
-
-            // Create notification object
-            const notification: NotificationType = {
-              id: `invitation-${invitation.id}`,
-              title: `${inviterName} sent you a friend request`,
-              description: 'Wants to connect with you',
-              time: new Date(invitation.sentAt || Date.now()),
-              isFriendRequest: true,
-              isRead: false,
-              inviterId: invitation.inviterId,
-              inviterName: inviterName,
-              avatar: avatarUrl
-            }
-
-            notifications.push(notification)
-            console.log('Created notification for:', inviterName, 'with avatar:', avatarUrl)
-          } catch (error) {
-            console.error('Error processing invitation:', invitation.id, error)
-          }
-        }
-      }
+          return {
+            id: `invitation-${invitation.id}`,
+            title: `${inviterName} sent you a friend request`,
+            description: 'Wants to connect with you',
+            time: new Date(invitation.sentAt || Date.now()),
+            isFriendRequest: true,
+            isRead: false,
+            inviterId: invitation.inviterId,
+            inviterName,
+            avatar: avatarUrl,
+          } as NotificationType
+        })
+      )
 
       return notifications
     } catch (error) {

@@ -12,4 +12,11 @@ export const backend = defineBackend({
   sendInvitation
 });
 
-
+// Grant the Lambda function permission to send emails via SES
+backend.sendInvitation.resources.lambda.addToRolePolicy(
+  new PolicyStatement({
+    effect: Effect.ALLOW,
+    actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+    resources: ['*'],
+  })
+);

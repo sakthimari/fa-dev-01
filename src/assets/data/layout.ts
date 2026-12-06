@@ -41,6 +41,16 @@ export const profilePanelLinksData1: ProfilePanelLink[] = [
     link: '/profile/connections',
   },
   {
+    image: handshakeImg,
+    name: 'Friends',
+    link: '/friends',
+  },
+  {
+    image: chatAltImg,
+    name: 'Organization',
+    link: '/organization',
+  },
+  {
     image: earthImg,
     name: 'Latest News',
     link: '/blogs',

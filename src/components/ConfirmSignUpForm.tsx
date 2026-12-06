@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Auth } from 'aws-amplify';
+import { confirmSignUp } from 'aws-amplify/auth';
 
 interface ConfirmSignUpFormProps {
   email: string;
@@ -15,7 +15,7 @@ const ConfirmSignUpForm: React.FC<ConfirmSignUpFormProps> = ({ email, onSuccess 
     setLoading(true);
     setError('');
     try {
-      await Auth.confirmSignUp(email, confirmationCode);
+      await confirmSignUp({ username: email, confirmationCode });
       onSuccess();
     } catch (err: any) {
       setError(err.message || 'Failed to confirm sign-up. Please try again.');

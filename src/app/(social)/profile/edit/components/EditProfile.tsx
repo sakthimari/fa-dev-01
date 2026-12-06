@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { fetchUserAttributes } from 'aws-amplify/auth'
 import {
   Button,
   Card,
@@ -20,6 +21,7 @@ import { BsPencilFill } from 'react-icons/bs'
 import avatar7 from '@/assets/images/avatar/07.jpg'
 import background5 from '@/assets/images/bg/05.jpg'
 import { useProfile } from '@/hooks/useProfile'
+import { useAuth } from '@/context/AuthProvider'
 import { getImageUrl } from '@/utils/imageUtils'
 import type { UserProfileData } from '@/services/ProfileService'
 import ImageUpload from '@/components/ImageUpload'
@@ -27,6 +29,7 @@ import ImageUpload from '@/components/ImageUpload'
 const EditProfile = () => {
   const navigate = useNavigate()
   const { profile, loading, saveProfile, refreshProfile } = useProfile()
+  const { user } = useAuth()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -55,8 +58,22 @@ const EditProfile = () => {
   useEffect(() => {
     if (profile) {
       setFormData(profile)
+    } else if (!loading) {
+      // No profile yet — pre-fill email from Cognito attributes
+      fetchUserAttributes()
+        .then(attrs => {
+          if (attrs.email) {
+            setFormData(prev => ({ ...prev, email: attrs.email || '' }))
+          }
+        })
+        .catch(() => {
+          // fallback to auth context email
+          if (user?.email) {
+            setFormData(prev => ({ ...prev, email: user.email || '' }))
+          }
+        })
     }
-  }, [profile])
+  }, [profile, loading, user])
 
   // Load image URLs when form data changes
   useEffect(() => {
@@ -99,15 +116,14 @@ const EditProfile = () => {
 
     try {
       await saveProfile(formData)
-      await refreshProfile() // Refresh profile data to update all components
+      await refreshProfile()
       setSuccess(true)
-      
-      // Show success message briefly then navigate
       setTimeout(() => {
         navigate('/profile/feed')
       }, 1500)
-    } catch (err) {
-      setError('Failed to save profile. Please try again.')
+    } catch (err: any) {
+      const message = err?.message || err?.errors?.[0]?.message || 'Failed to save profile. Please try again.'
+      setError(message)
       console.error('Error saving profile:', err)
     } finally {
       setSaving(false)

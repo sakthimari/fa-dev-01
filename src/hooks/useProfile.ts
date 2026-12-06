@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import ProfileService, { type UserProfileData } from '@/services/ProfileService'
 import { MockProfileService } from '@/services/MockProfileService'
 import DEV_CONFIG from '@/config/dev'
+import { useAuth } from '@/context/AuthProvider'
 
 export interface UseProfileResult {
   profile: UserProfileData | null
@@ -15,11 +16,16 @@ export const useProfile = (): UseProfileResult => {
   const [profile, setProfile] = useState<UserProfileData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const { isAuthenticated } = useAuth()
 
   // Choose service based on configuration
   const service = DEV_CONFIG.USE_MOCK_SERVICES ? MockProfileService : ProfileService
 
   const loadProfile = async () => {
+    if (!isAuthenticated) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -68,7 +74,7 @@ export const useProfile = (): UseProfileResult => {
 
   useEffect(() => {
     loadProfile()
-  }, [])
+  }, [isAuthenticated])
 
   return {
     profile,

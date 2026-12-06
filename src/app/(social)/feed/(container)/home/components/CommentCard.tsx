@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CommentData, CommentService } from '../../../../../../services/CommentService';
-import { useAuthContext } from '../../../../../../context/useAuthContext';
+import { useAuth } from '../../../../../../context/AuthProvider';
 import { formatDistanceToNow } from 'date-fns';
 
 interface CommentCardProps {
@@ -9,7 +9,7 @@ interface CommentCardProps {
 }
 
 const CommentCard = ({ comment, onCommentDeleted }: CommentCardProps) => {
-  const { user } = useAuthContext();
+  const { user } = useAuth();
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleDelete = async () => {
@@ -22,11 +22,11 @@ const CommentCard = ({ comment, onCommentDeleted }: CommentCardProps) => {
         if (success) {
           onCommentDeleted();
         } else {
-          alert('Failed to delete comment. Please try again.');
+          // alert('Failed to delete comment. Please try again.');
         }
       } catch (error) {
         console.error('Error deleting comment:', error);
-        alert('Error deleting comment. Please try again.');
+        // alert('Error deleting comment. Please try again.');
       } finally {
         setIsDeleting(false);
       }
@@ -45,14 +45,24 @@ const CommentCard = ({ comment, onCommentDeleted }: CommentCardProps) => {
     if (comment.authorProfilePhoto) {
       return comment.authorProfilePhoto;
     }
-    // Fallback to generated avatar
+    // Fallback to generated avatar with consistent colors
     const initials = comment.authorName
       .split(' ')
       .map((name: string) => name.charAt(0))
       .join('')
       .substring(0, 2)
       .toUpperCase();
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=6366f1&color=fff&size=40`;
+
+    // Generate a consistent color based on authorId
+    const colors = [
+      '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6', 
+      'ec4899', '06b6d4', '84cc16', 'f97316', '6b7280'
+    ];
+    
+    const colorIndex = (comment.authorId || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
+    const backgroundColor = colors[colorIndex];
+
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=${backgroundColor}&color=fff&size=40&font-size=0.6`;
   };
 
   const isOwner = (user as any)?.userId === comment.authorId;
@@ -74,7 +84,16 @@ const CommentCard = ({ comment, onCommentDeleted }: CommentCardProps) => {
               .join('')
               .substring(0, 2)
               .toUpperCase();
-            target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=6366f1&color=fff&size=40`;
+
+            const colors = [
+              '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6', 
+              'ec4899', '06b6d4', '84cc16', 'f97316', '6b7280'
+            ];
+            
+            const colorIndex = (comment.authorId || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
+            const backgroundColor = colors[colorIndex];
+
+            target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=${backgroundColor}&color=fff&size=40&font-size=0.6`;
           }}
         />
       </div>

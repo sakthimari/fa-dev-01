@@ -7,7 +7,7 @@ import type { ChildrenType } from '@/types/component'
 import { ChatProvider } from '@/context/useChatContext'
 import { LayoutProvider } from '@/context/useLayoutContext'
 import { HelmetProvider } from 'react-helmet-async'
-import { AuthProvider } from '@/context/useAuthContext'
+import { AuthProvider } from '@/context/AuthProvider'
 
 
 const AppProvidersWrapper = ({ children }: ChildrenType) => {

@@ -18,10 +18,18 @@ const schema = a.schema({
   
   UserProfile: a
     .model({
+      // Basic Info
       firstName: a.string(),
       lastName: a.string(),
-      email: a.string(),
+      email: a.string().required(), // Make email required
       phone: a.string(),
+      
+      // Cognito Identity Fields (for efficient querying)
+      cognitoUserSub: a.string(), // User Pool Sub ID (UUID from Cognito console)
+      cognitoIdentityId: a.string(), // Identity Pool Identity ID
+      cognitoUserId: a.string(), // Full federated userId (what Amplify uses as owner)
+      
+      // Personal Info
       birthday: a.string(),
       gender: a.string(),
       bio: a.string(),
@@ -29,13 +37,34 @@ const schema = a.schema({
       website: a.string(),
       profession: a.string(),
       company: a.string(),
+      
+      // Media
       coverPhotoUrl: a.string(),
       profilePhotoUrl: a.string(),
       coverPhotoKey: a.string(),
       profilePhotoKey: a.string(),
+      
+      // Metadata
       joinDate: a.string(),
+      lastActiveAt: a.datetime(), // Track user activity
+      isActive: a.boolean().default(true), // For soft delete
+      
+      // Search & Discovery
+      displayName: a.string(), // Computed: firstName + lastName
+      searchTerms: a.string(), // Normalized search terms
     })
-    .authorization((allow) => [allow.owner()]),
+    .authorization((allow) => [
+      allow.owner(),
+      allow.authenticated().to(["read"]) // Allow authenticated users to read profiles
+    ])
+    .secondaryIndexes((index) => [
+      index("email"),
+      index("cognitoUserSub"), // Index for efficient User Pool Sub queries
+      index("cognitoIdentityId"), // Index for Identity Pool queries
+      index("cognitoUserId"), // Index for full userId queries
+      index("displayName"),
+      index("lastActiveAt"),
+    ]),
 
   Post: a
     .model({
@@ -72,6 +101,8 @@ const schema = a.schema({
     .arguments({
       recipientEmail: a.string().required(),
       inviteMessage: a.string(),
+      invitationId: a.string(),
+      inviterName: a.string(),
     })
     .returns(a.string())
     .authorization((allow) => [allow.authenticated()])
@@ -107,10 +138,6 @@ export const data = defineData({
   schema,
   authorizationModes: {
     defaultAuthorizationMode: "userPool",
-    // API Key is used for a.allow.public() rules
-    apiKeyAuthorizationMode: {
-      expiresInDays: 30,
-    },
   },
 });
 

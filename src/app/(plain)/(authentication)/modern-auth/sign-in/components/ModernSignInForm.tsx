@@ -6,7 +6,6 @@ import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { signIn, getCurrentUser } from 'aws-amplify/auth'
-import { Auth } from 'aws-amplify';
 import { useAuth } from '@/context/AuthProvider'
 import { ConnectionService } from '@/services/ConnectionService'
 import { EmailInvitationService } from '@/services/EmailInvitationService'

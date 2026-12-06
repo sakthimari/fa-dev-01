@@ -86,8 +86,24 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
       return post.authorProfilePhoto
     }
     
-    // Fallback to generated avatar
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(post.authorName)}&background=0d6efd&color=fff&size=40`
+    // Fallback to generated avatar with consistent colors
+    const initials = post.authorName
+      .split(' ')
+      .map(name => name.charAt(0))
+      .join('')
+      .substring(0, 2)
+      .toUpperCase();
+
+    // Generate a consistent color based on authorId
+    const colors = [
+      '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6', 
+      'ec4899', '06b6d4', '84cc16', 'f97316', '6b7280'
+    ];
+    
+    const colorIndex = (post.authorId || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
+    const backgroundColor = colors[colorIndex];
+
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=${backgroundColor}&color=fff&size=64&font-size=0.6`
   }
   const [saved, setSaved] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
@@ -157,7 +173,24 @@ const RealPostCard = ({ post, onDelete, onLike }: RealPostCardProps) => {
                   onError={(e) => {
                     // Fallback to generated avatar if image fails to load
                     const target = e.target as HTMLImageElement
-                    const generatedAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(post.authorName)}&background=6c757d&color=fff&size=40`
+                    
+                    const initials = post.authorName
+                      .split(' ')
+                      .map(name => name.charAt(0))
+                      .join('')
+                      .substring(0, 2)
+                      .toUpperCase();
+
+                    const colors = [
+                      '6366f1', 'ef4444', '10b981', 'f59e0b', '8b5cf6', 
+                      'ec4899', '06b6d4', '84cc16', 'f97316', '6b7280'
+                    ];
+                    
+                    const colorIndex = (post.authorId || '').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % colors.length;
+                    const backgroundColor = colors[colorIndex];
+
+                    const generatedAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(initials)}&background=${backgroundColor}&color=fff&size=64&font-size=0.6`
+                    
                     if (target.src !== generatedAvatar) {
                       console.log('Image failed to load, using generated avatar for:', post.authorName)
                       target.src = generatedAvatar

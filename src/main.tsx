@@ -4,6 +4,9 @@ import App from './App'
 import { BrowserRouter } from 'react-router-dom'
 import { basePath } from './context/constants'
 
+// Import user auth debugger for testing
+import './utils/UserAuthDebugger'
+
 
 
 

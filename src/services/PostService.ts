@@ -1,9 +1,27 @@
 import { generateClient } from 'aws-amplify/data'
-import { getCurrentUser } from 'aws-amplify/auth'
+import { getCurrentUser, fetchUserAttributes } from 'aws-amplify/auth'
 import type { Schema } from '../../amplify/data/resource'
 import { ImageUploadService } from './ImageUploadService'
 
 const client = generateClient<Schema>()
+
+/** Get current user's profile by matching owner field (email-based Cognito) */
+async function getCurrentUserProfile() {
+  const user = await getCurrentUser()
+  let email = user.signInDetails?.loginId || ''
+  try {
+    const attrs = await fetchUserAttributes()
+    email = attrs.email || email
+  } catch { /* ignore */ }
+
+  const { data: allProfiles } = await client.models.UserProfile.list({ limit: 200 })
+  const profile = (allProfiles || []).find(p => {
+    const owner = p.owner || ''
+    return owner === user.username || owner === email || owner === user.userId ||
+      owner.startsWith(user.username + '::') || owner.startsWith(user.userId + '::')
+  })
+  return { user, email, profile: profile || null }
+}
 
 export interface CreatePostData {
   content: string
@@ -30,50 +48,28 @@ export class PostService {
    */
   static async createPost(postData: CreatePostData): Promise<PostData> {
     try {
-      const user = await getCurrentUser()
-      
-      // Get user profile for author info
-      let userProfile
-      try {
-        userProfile = await client.models.UserProfile.list({
-          filter: { 
-            owner: { eq: user.userId }
-          }
-        })
-      } catch (error) {
-        console.warn('Failed to get user profile by owner, trying by id:', error)
-        userProfile = await client.models.UserProfile.list({
-          filter: { id: { eq: user.userId } }
-        })
-      }
-      
-      const profile = userProfile.data[0]
-      
-      // Build author name with fallback logic
+      const { user, email, profile } = await getCurrentUserProfile()
+
+      // Build author name
       let authorName = 'User'
       if (profile?.firstName || profile?.lastName) {
         authorName = `${profile.firstName || ''} ${profile.lastName || ''}`.trim()
-      } else if (user.signInDetails?.loginId) {
-        // Use the part before @ in email as fallback, make it look like a proper name
-        const emailPart = user.signInDetails.loginId.split('@')[0]
-        // Convert "sakthimari" to "Sakthimari"
-        authorName = emailPart.charAt(0).toUpperCase() + emailPart.slice(1)
+      } else {
+        const emailPart = (email || '').split('@')[0]
+        authorName = emailPart.charAt(0).toUpperCase() + emailPart.slice(1) || 'User'
       }
-      
-      // Get the profile photo URL using the key
+
+      // Get profile photo URL
       let authorProfilePhoto = ''
       if (profile?.profilePhotoKey) {
         try {
           const { getImageUrl } = await import('@/utils/imageUtils')
           authorProfilePhoto = await getImageUrl(profile.profilePhotoKey) || ''
-          console.log('Got profile photo URL from key:', authorProfilePhoto)
-        } catch (error) {
-          console.warn('Failed to get profile photo URL:', error)
-          authorProfilePhoto = profile?.profilePhotoUrl || ''
+        } catch {
+          authorProfilePhoto = profile.profilePhotoUrl || ''
         }
       } else if (profile?.profilePhotoUrl) {
         authorProfilePhoto = profile.profilePhotoUrl
-        console.log('Using stored profile photo URL:', authorProfilePhoto)
       }
       
       console.log('Final author data:', { authorName, authorProfilePhoto })
@@ -181,26 +177,48 @@ export class PostService {
         console.log('User has no connections, showing only own posts')
       }
 
-      const result = await client.models.Post.list({
-        limit: limit * 2, // Get more posts since we'll filter them
-        nextToken,
-        authMode: 'userPool'
-      })
+      // Get more posts than needed since we'll filter them
+      let allFilteredPosts: any[] = []
+      let currentNextToken = nextToken
+      let attempts = 0
+      const maxAttempts = 3 // Prevent infinite loops
 
-      // Filter posts to only include those from connected users or self
-      const filteredPosts = result.data.filter(post => {
-        if (!post.authorId) return false // Skip posts without author ID
-        const isAllowed = allowedUserIds.includes(post.authorId)
-        if (!isAllowed) {
-          console.log('Filtering out post from non-connected user:', post.authorId)
+      while (allFilteredPosts.length < limit && attempts < maxAttempts) {
+        attempts++
+        
+        const result = await client.models.Post.list({
+          limit: limit * 2, // Get more posts since we'll filter them
+          nextToken: currentNextToken,
+          authMode: 'userPool'
+        })
+
+        if (!result.data || result.data.length === 0) {
+          break // No more posts available
         }
-        return isAllowed
-      })
+
+        // Filter posts to only include those from connected users or self
+        const filteredBatch = result.data.filter(post => {
+          if (!post.authorId) return false // Skip posts without author ID
+          const isAllowed = allowedUserIds.includes(post.authorId)
+          if (!isAllowed) {
+            console.log('Filtering out post from non-connected user:', post.authorId)
+          }
+          return isAllowed
+        })
+
+        allFilteredPosts.push(...filteredBatch)
+        currentNextToken = result.nextToken || undefined
+
+        // If no more posts or we've reached our limit, stop
+        if (!result.nextToken || allFilteredPosts.length >= limit) {
+          break
+        }
+      }
 
       // Take only the requested limit after filtering
-      const postsToProcess = filteredPosts.slice(0, limit)
+      const postsToProcess = allFilteredPosts.slice(0, limit)
 
-      console.log(`Loaded ${result.data.length} total posts, filtered to ${postsToProcess.length} from connected users`)
+      console.log(`Loaded ${allFilteredPosts.length} posts from connected users, processing ${postsToProcess.length}`)
 
       // Process posts and regenerate image URLs from keys
       const posts: PostData[] = await Promise.all(
@@ -212,8 +230,8 @@ export class PostService {
             try {
               const { getImageUrl } = await import('@/utils/imageUtils')
               const urlPromises = post.imageKeys
-                .filter((key): key is string => key !== null && key !== '')
-                .map(async (key) => {
+                .filter((key: any): key is string => key !== null && key !== '')
+                .map(async (key: string) => {
                   try {
                     return await getImageUrl(key)
                   } catch (error) {
@@ -229,43 +247,97 @@ export class PostService {
             } catch (error) {
               console.warn('Failed to regenerate image URLs for post:', post.id, error)
               // Fallback to stored URLs if regeneration fails
-              freshImageUrls = (post.imageUrls || []).filter((url): url is string => url !== null)
+              freshImageUrls = (post.imageUrls || []).filter((url: any): url is string => url !== null)
             }
           }
 
-          // Regenerate profile photo URL if we have the profile
+          // Handle profile photo with proper fallback
           let freshAuthorProfilePhoto = post.authorProfilePhoto || ''
-          if (post.authorId) {
+          if (post.authorId && post.authorName) {
             try {
-              // Try to get the user's current profile to regenerate the photo URL
-              const userProfile = await client.models.UserProfile.list({
-                filter: { 
-                  owner: { eq: post.authorId }
-                }
-              })
-              
-              const profile = userProfile.data[0]
-              if (profile?.profilePhotoKey) {
-                try {
-                  const { getImageUrl } = await import('@/utils/imageUtils')
-                  const freshPhotoUrl = await getImageUrl(profile.profilePhotoKey)
-                  if (freshPhotoUrl) {
-                    freshAuthorProfilePhoto = freshPhotoUrl
-                    console.log('Regenerated profile photo URL for post author:', post.authorName, freshPhotoUrl)
+              // For current user, try to get fresh profile photo URL
+              if (post.authorId === currentUserId) {
+                const userProfile = await client.models.UserProfile.list({
+                  filter: { 
+                    owner: { eq: post.authorId }
                   }
-                } catch (error) {
-                  console.warn('Failed to regenerate profile photo URL for author:', post.authorName, error)
+                })
+                
+                const profile = userProfile.data[0]
+                if (profile?.profilePhotoKey) {
+                  try {
+                    const { getImageUrl } = await import('@/utils/imageUtils')
+                    const freshPhotoUrl = await getImageUrl(profile.profilePhotoKey)
+                    if (freshPhotoUrl) {
+                      freshAuthorProfilePhoto = freshPhotoUrl
+                      console.log('Regenerated profile photo URL for current user post:', post.authorName, freshPhotoUrl)
+                    }
+                  } catch (error) {
+                    console.warn('Failed to regenerate profile photo URL for current user:', post.authorName, error)
+                  }
                 }
+              } else {
+                // For friends' posts, use the specialized method
+                const { ProfilePhotoService } = await import('./ProfilePhotoService')
+                freshAuthorProfilePhoto = await ProfilePhotoService.getFriendProfilePhotoForPost(
+                  post.authorId,
+                  post.authorName,
+                  post.authorProfilePhoto
+                )
+                console.log('Got friend profile photo for post:', post.authorName, freshAuthorProfilePhoto)
+              }
+              
+              // If we still don't have a photo, use the fallback
+              if (!freshAuthorProfilePhoto) {
+                const { ProfilePhotoService } = await import('./ProfilePhotoService')
+                freshAuthorProfilePhoto = ProfilePhotoService.getProfilePhotoWithFallback(
+                  post.authorId,
+                  post.authorName,
+                  post.authorProfilePhoto
+                )
+                console.log('Using fallback avatar for post author:', post.authorName, freshAuthorProfilePhoto)
               }
             } catch (error) {
-              console.warn('Failed to get profile for author:', post.authorName, error)
+              console.warn('Failed to get profile photo for author:', post.authorName, error)
+              // Ultimate fallback
+              const { ProfilePhotoService } = await import('./ProfilePhotoService')
+              freshAuthorProfilePhoto = ProfilePhotoService.getProfilePhotoWithFallback(
+                post.authorId,
+                post.authorName,
+                null
+              )
             }
+          }
+
+          // Get actual comment count from database for accuracy
+          let actualCommentCount = post.comments || 0;
+          try {
+            const commentCountResponse = await client.models.Comment.list({
+              filter: { postId: { eq: post.id } }
+            });
+            actualCommentCount = commentCountResponse.data?.length || 0;
+            console.log(`Post ${post.id}: DB count = ${post.comments}, Actual count = ${actualCommentCount}`);
+            
+            // If counts don't match, update the post record
+            if ((post.comments || 0) !== actualCommentCount) {
+              console.log(`Updating comment count for post ${post.id}: ${post.comments} -> ${actualCommentCount}`);
+              try {
+                await client.models.Post.update({
+                  id: post.id,
+                  comments: actualCommentCount
+                });
+              } catch (updateError) {
+                console.warn('Failed to update post comment count:', updateError);
+              }
+            }
+          } catch (error) {
+            console.warn('Failed to get actual comment count for post:', post.id, error);
           }
 
           return {
             id: post.id,
             content: post.content || '',
-            imageKeys: (post.imageKeys || []).filter((key): key is string => key !== null),
+            imageKeys: (post.imageKeys || []).filter((key: any): key is string => key !== null),
             imageUrls: freshImageUrls,
             authorId: post.authorId || '',
             authorName: post.authorName || '',
@@ -273,7 +345,7 @@ export class PostService {
             createdAt: post.createdAt || '',
             updatedAt: post.updatedAt || '',
             likes: post.likes || 0,
-            comments: post.comments || 0
+            comments: actualCommentCount
           }
         })
       )
@@ -283,7 +355,7 @@ export class PostService {
 
       return {
         posts,
-        nextToken: result.nextToken || undefined
+        nextToken: currentNextToken || undefined
       }
     } catch (error) {
       console.error('Error fetching posts:', error)
@@ -304,22 +376,43 @@ export class PostService {
   }
 
   /**
-   * Like/unlike a post
+   * Like/unlike a post — tracked per user via localStorage to prevent duplicate likes.
+   * Returns true if the post is now liked, false if unliked.
    */
-  static async toggleLike(postId: string): Promise<void> {
+  static async toggleLike(postId: string): Promise<boolean> {
     try {
-      // This is a simplified implementation
-      // In a real app, you'd have a separate Likes table to track individual likes
+      const { user } = await getCurrentUserProfile()
+      const storageKey = `liked_posts_${user.userId}`
+      const liked: string[] = JSON.parse(localStorage.getItem(storageKey) || '[]')
+      const alreadyLiked = liked.includes(postId)
+
       const post = await client.models.Post.get({ id: postId })
-      if (post.data) {
-        await client.models.Post.update({
-          id: postId,
-          likes: (post.data.likes || 0) + 1
-        })
-      }
+      if (!post.data) return false
+
+      const currentLikes = post.data.likes || 0
+      const newLikes = alreadyLiked ? Math.max(0, currentLikes - 1) : currentLikes + 1
+
+      await (client.models.Post.update as any)({ id: postId, likes: newLikes })
+
+      // Update localStorage tracking
+      const updated = alreadyLiked ? liked.filter(id => id !== postId) : [...liked, postId]
+      localStorage.setItem(storageKey, JSON.stringify(updated))
+
+      return !alreadyLiked
     } catch (error) {
       console.error('Error toggling like:', error)
       throw new Error('Failed to update like. Please try again.')
+    }
+  }
+
+  /** Check if current user has liked a post */
+  static async isLikedByCurrentUser(postId: string): Promise<boolean> {
+    try {
+      const { user } = await getCurrentUserProfile()
+      const liked: string[] = JSON.parse(localStorage.getItem(`liked_posts_${user.userId}`) || '[]')
+      return liked.includes(postId)
+    } catch {
+      return false
     }
   }
 
@@ -353,6 +446,73 @@ export class PostService {
       console.log('=== END DEBUG ===')
     } catch (error) {
       console.error('Debug connections error:', error)
+    }
+  }
+
+  /**
+   * Get user's posts with images for Photos gallery
+   */
+  static async getUserPhotos(userId?: string): Promise<string[]> {
+    try {
+      const currentUser = await getCurrentUser()
+      const targetUserId = userId || currentUser.userId
+      
+      console.log('Loading photos for user:', targetUserId)
+
+      // Get all posts for the user
+      const result = await client.models.Post.list({
+        filter: { 
+          authorId: { eq: targetUserId }
+        },
+        authMode: 'userPool'
+      })
+
+      if (!result.data || result.data.length === 0) {
+        console.log('No posts found for user:', targetUserId)
+        return []
+      }
+
+      // Extract all image URLs from posts
+      const allImageUrls: string[] = []
+      
+      for (const post of result.data) {
+        if (post.imageKeys && post.imageKeys.length > 0) {
+          try {
+            const { getImageUrl } = await import('@/utils/imageUtils')
+            
+            // Get fresh URLs for all image keys
+            const urlPromises = post.imageKeys
+              .filter((key: any): key is string => key !== null && key !== '')
+              .map(async (key: string) => {
+                try {
+                  return await getImageUrl(key)
+                } catch (error) {
+                  console.warn('Failed to get URL for image key:', key, error)
+                  return null
+                }
+              })
+            
+            const urls = await Promise.all(urlPromises)
+            const validUrls = urls.filter((url): url is string => url !== null && url !== '')
+            allImageUrls.push(...validUrls)
+            
+          } catch (error) {
+            console.warn('Failed to generate image URLs for post:', post.id, error)
+            // Fallback to stored URLs if regeneration fails
+            if (post.imageUrls && post.imageUrls.length > 0) {
+              const validStoredUrls = post.imageUrls.filter((url: any): url is string => url !== null)
+              allImageUrls.push(...validStoredUrls)
+            }
+          }
+        }
+      }
+
+      console.log(`Found ${allImageUrls.length} photos for user:`, targetUserId)
+      return allImageUrls
+
+    } catch (error) {
+      console.error('Error fetching user photos:', error)
+      return []
     }
   }
 }

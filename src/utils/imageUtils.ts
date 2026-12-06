@@ -1,32 +1,37 @@
 import { getUrl } from 'aws-amplify/storage';
 
-export const getImageUrl = async (key: string | undefined): Promise<string | null> => {
-  if (!key) return null;
-  
+/**
+ * Get a presigned URL for an S3 path.
+ * Paths are stored as full paths like `public/profile-photos/{userId}/file.jpg`
+ */
+export const getImageUrl = async (path: string | undefined | null): Promise<string | null> => {
+  if (!path) return null;
+
+  // If it's already a full HTTP URL (presigned or CDN), return as-is
+  if (path.startsWith('http://') || path.startsWith('https://')) {
+    return path;
+  }
+
   try {
-    // Get URL for images stored in public folder
-    const result = await getUrl({ 
-      key: key
-    });
+    const result = await getUrl({ path });
     let url = result.url.toString();
-    
+
     // Fix HTML entity encoding issues (convert &amp; to &)
     if (url.includes('&amp;')) {
       url = url.replace(/&amp;/g, '&');
-      console.log('Fixed URL with HTML entities:', url);
     }
-    
+
     return url;
   } catch (error) {
-    console.error('Error getting image URL:', error);
+    console.error('Error getting image URL for path:', path, error);
     return null;
   }
 };
 
-export const getProfileImageUrl = async (profilePhotoKey: string | undefined): Promise<string | null> => {
+export const getProfileImageUrl = async (profilePhotoKey: string | undefined | null): Promise<string | null> => {
   return getImageUrl(profilePhotoKey);
 };
 
-export const getCoverImageUrl = async (coverPhotoKey: string | undefined): Promise<string | null> => {
+export const getCoverImageUrl = async (coverPhotoKey: string | undefined | null): Promise<string | null> => {
   return getImageUrl(coverPhotoKey);
 };

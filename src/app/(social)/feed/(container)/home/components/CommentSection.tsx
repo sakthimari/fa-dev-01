@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { CommentData, CommentService } from '../../../../../../services/CommentService';
-import { useAuthContext } from '../../../../../../context/useAuthContext';
+import { useAuth } from '../../../../../../context/AuthProvider';
 import { useProfile } from '../../../../../../hooks/useProfile';
 import CommentCard from './CommentCard';
+import { commentEvents } from '../../../../../../utils/commentEvents';
 
 interface CommentSectionProps {
   postId: string;
@@ -11,7 +12,7 @@ interface CommentSectionProps {
 }
 
 const CommentSection = ({ postId, initialCommentCount = 0, onCommentCountChange }: CommentSectionProps) => {
-  const { user } = useAuthContext();
+  const { user } = useAuth();
   const { profile } = useProfile();
   const [comments, setComments] = useState<CommentData[]>([]);
   const [newComment, setNewComment] = useState('');
@@ -19,34 +20,153 @@ const CommentSection = ({ postId, initialCommentCount = 0, onCommentCountChange 
   const [isLoading, setIsLoading] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [commentCount, setCommentCount] = useState(initialCommentCount);
+  const [lastSubmissionTime, setLastSubmissionTime] = useState(0);
 
   console.log('CommentSection rendering for postId:', postId);
   console.log('User:', user);
   console.log('Profile:', profile);
+  console.log('Initial commentCount:', commentCount);
+  console.log('Current comments length:', comments.length);
+  console.log('Show comments:', showComments);
 
-  // Load comments when section is expanded
+  // Auto-load comments on mount if user is authenticated
+  useEffect(() => {
+    console.log('Mount effect: user =', !!user, 'commentCount =', commentCount, 'comments.length =', comments.length);
+    if (user && comments.length === 0) {
+      console.log('🔄 Auto-loading comments on mount...');
+      // Always load comments to get the actual count from database
+      loadComments().then(() => {
+        // After loading, if there are comments, show them automatically
+        console.log('✅ Comments loaded, checking if we should auto-show...');
+      });
+    }
+  }, [user]); // Run when user becomes available
+
+  // AUTO-SHOW COMMENTS: Always show comments section if comments exist
+  useEffect(() => {
+    if (comments.length > 0) {
+      console.log('📂 AUTO-SHOWING comments section because we have', comments.length, 'comments');
+      setShowComments(true);
+    }
+  }, [comments.length]); // Run when comments are loaded
+
+  // Load comments if initialCommentCount suggests there should be some
+  useEffect(() => {
+    if (user && initialCommentCount > 0 && comments.length === 0) {
+      console.log('🔄 Auto-loading comments because initialCommentCount is', initialCommentCount);
+      loadComments();
+    }
+  }, [user, initialCommentCount]); // Run when user or initial count changes
+
+  // IMMEDIATE AUTO-SHOW: Show comments immediately if initialCommentCount > 0
+  useEffect(() => {
+    if (initialCommentCount > 0) {
+      console.log('📂 IMMEDIATE: Auto-showing comments because initialCommentCount is', initialCommentCount);
+      setShowComments(true);
+    }
+  }, [initialCommentCount]); // Run when initial count changes
+
+  // AGGRESSIVE AUTO-LOADING: Load comments for all posts on mount
+  useEffect(() => {
+    if (user) {
+      console.log('🔄 AGGRESSIVE: Auto-loading comments on mount for post:', postId);
+      loadComments();
+    }
+  }, [user, postId]); // Run when user becomes available or postId changes
+
+  // Load comments when section is expanded manually
   useEffect(() => {
     if (showComments && comments.length === 0) {
+      console.log('🔄 Loading comments because section was expanded...');
       loadComments();
     }
   }, [showComments]);
 
+  // Auto-refresh comments every 30 seconds when visible
+  useEffect(() => {
+    if (!showComments) return;
+
+    const interval = setInterval(() => {
+      console.log('Auto-refreshing comments for post:', postId);
+      loadComments();
+    }, 30000); // Refresh every 30 seconds
+
+    return () => clearInterval(interval);
+  }, [showComments, postId]);
+
+  // Listen for real-time comment events
+  useEffect(() => {
+    const handleCommentAdded = (data: { postId: string; comment: CommentData }) => {
+      // Only update if this is for our post
+      if (data.postId === postId) {
+        console.log('📡 Received real-time comment for post:', postId, data.comment);
+        setComments(prevComments => {
+          // Check if comment already exists to avoid duplicates
+          const exists = prevComments.some(c => c.id === data.comment.id);
+          if (!exists) {
+            console.log('✅ Adding new comment to UI via real-time event');
+            const updatedComments = [data.comment, ...prevComments];
+            
+            // Update comment count
+            setCommentCount(updatedComments.length);
+            onCommentCountChange?.(updatedComments.length);
+            
+            return updatedComments;
+          } else {
+            console.log('⚠️ Comment already exists, skipping duplicate');
+            return prevComments;
+          }
+        });
+      }
+    };
+
+    console.log('🎧 Setting up real-time comment listener for post:', postId);
+    commentEvents.on('commentAdded', handleCommentAdded);
+
+    return () => {
+      console.log('🔇 Removing real-time comment listener for post:', postId);
+      commentEvents.off('commentAdded', handleCommentAdded);
+    };
+  }, [postId, onCommentCountChange]);
+
   const loadComments = async () => {
     setIsLoading(true);
     try {
+      console.log('🔄 Loading comments for post:', postId);
       const fetchedComments = await CommentService.getCommentsByPostId(postId);
+      console.log('📋 Comments loaded for post', postId, ':', {
+        count: fetchedComments.length,
+        comments: fetchedComments.map(c => ({
+          id: c.id,
+          author: c.authorName,
+          content: c.content.substring(0, 30) + '...'
+        }))
+      });
       setComments(fetchedComments);
       setCommentCount(fetchedComments.length);
       onCommentCountChange?.(fetchedComments.length);
     } catch (error) {
-      console.error('Error loading comments:', error);
+      console.error('❌ Error loading comments:', error);
     } finally {
       setIsLoading(false);
     }
   };
 
+  const forceRefresh = async () => {
+    console.log('🔧 Force refreshing comments for post:', postId);
+    setShowComments(true); // Ensure comments are visible
+    await loadComments();
+  };
+
   const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Prevent rapid double submissions (debounce)
+    const now = Date.now();
+    if (now - lastSubmissionTime < 2000) { // 2 second debounce
+      console.log('⚠️ Submission blocked - too soon after last submission');
+      return;
+    }
     
     console.log('Form submitted!');
     console.log('Comment text:', newComment);
@@ -57,6 +177,8 @@ const CommentSection = ({ postId, initialCommentCount = 0, onCommentCountChange 
     }
 
     setIsSubmitting(true);
+    setLastSubmissionTime(now);
+    
     try {
       const commentData = {
         content: newComment.trim(),
@@ -71,23 +193,32 @@ const CommentSection = ({ postId, initialCommentCount = 0, onCommentCountChange 
 
       if (createdComment) {
         console.log('Comment created successfully!');
-        // Add the new comment to the list
-        setComments(prevComments => [createdComment, ...prevComments]);
+        
+        // Clear the input field immediately
         setNewComment('');
-        setCommentCount(prev => prev + 1);
-        onCommentCountChange?.(commentCount + 1);
+        
+        // Don't add to local state here - let the real-time event system handle it
+        // This prevents duplicates from both local update and event system
+        console.log('Waiting for real-time event to update UI...');
         
         // Show comments if they weren't visible
         if (!showComments) {
           setShowComments(true);
         }
+        
+        // As a fallback, if we don't receive the event within 2 seconds, refresh
+        setTimeout(() => {
+          console.log('Fallback: Refreshing comments after 2 seconds');
+          loadComments();
+        }, 2000);
+        
       } else {
         console.error('Comment creation returned null');
-        alert('Failed to create comment. Please try again.');
+        // alert('Failed to create comment. Please try again.');
       }
     } catch (error) {
       console.error('Error in handleSubmitComment:', error);
-      alert('Error creating comment. Please try again.');
+      // alert('Error creating comment. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -125,11 +256,25 @@ const CommentSection = ({ postId, initialCommentCount = 0, onCommentCountChange 
           </span>
         </button>
         
-        {commentCount > 0 && (
-          <small className="text-muted">
-            {showComments ? 'Hide comments' : 'Show comments'}
-          </small>
-        )}
+        <div className="d-flex align-items-center">
+          {showComments && (
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary me-2"
+              onClick={forceRefresh}
+              disabled={isLoading}
+              title="Refresh comments"
+            >
+              <i className={`bi bi-arrow-clockwise ${isLoading ? 'spin' : ''}`}></i>
+            </button>
+          )}
+          
+          {commentCount > 0 && (
+            <small className="text-muted">
+              {showComments ? 'Hide comments' : 'Show comments'}
+            </small>
+          )}
+        </div>
       </div>
 
       {/* Comment Creation Form */}

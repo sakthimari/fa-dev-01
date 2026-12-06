@@ -159,19 +159,6 @@ const RealFeeds = () => {
         </Alert>
       )}
       
-      {/* Refresh button */}
-      <div className="mb-3 d-flex justify-content-end">
-        <Button 
-          variant="outline-secondary" 
-          size="sm"
-          onClick={handleRefresh}
-          disabled={refreshing}
-        >
-          <BsArrowClockwise className={`me-1 ${refreshing ? 'spin' : ''}`} />
-          {refreshing ? 'Refreshing...' : 'Refresh Posts'}
-        </Button>
-      </div>
-      
       {posts.length === 0 ? (
         <div className="text-center py-5">
           <p className="text-muted mb-3">No posts yet</p>

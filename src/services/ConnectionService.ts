@@ -5,11 +5,111 @@ import { NotificationService } from './NotificationService';
 const client = generateClient<Schema>();
 
 export async function getConnections(userId: string): Promise<Array<{ id: string; friendId: string; inviterId: string; createdAt: string | null }>> {
-	// Only fetch real connections from backend
-	const result = await client.models.Connections.list({
-		filter: { inviterId: { eq: userId } }
+	// Fetch connections where user is either inviter or friend
+	const [inviterConnections, friendConnections] = await Promise.all([
+		client.models.Connections.list({
+			filter: { inviterId: { eq: userId } }
+		}),
+		client.models.Connections.list({
+			filter: { friendId: { eq: userId } }
+		})
+	]);
+
+	// Combine and normalize connections
+	const connections = [
+		...(inviterConnections.data || [])
+			.filter(conn => String(conn.friendId) !== String(userId)) // Filter out self-connections from inviter side
+			.map(conn => ({
+				id: conn.id,
+				friendId: conn.friendId,
+				inviterId: conn.inviterId,
+				createdAt: conn.createdAt
+			})),
+		...(friendConnections.data || [])
+			.filter(conn => String(conn.inviterId) !== String(userId)) // Filter out self-connections from friend side
+			.map(conn => ({
+				id: conn.id,
+				friendId: conn.inviterId, // When user is the friend, the other user is the inviter
+				inviterId: conn.friendId,
+				createdAt: conn.createdAt
+			}))
+	];
+
+	// CRITICAL FIX: Remove duplicates and ensure user never appears as their own friend
+	const uniqueConnections = connections.filter((conn, index, self) => {
+		const currentUserId = String(userId);
+		const friendId = String(conn.friendId);
+		
+		return (
+			// Remove duplicates based on friendId
+			index === self.findIndex(c => String(c.friendId) === friendId) &&
+			// CRITICAL: Ensure the friendId is never the current user (with type safety)
+			friendId !== currentUserId
+		);
 	});
-	return (result.data || []) as Array<{ id: string; friendId: string; inviterId: string; createdAt: string | null }>;
+
+	return uniqueConnections;
+}
+
+/**
+ * Get friends list with their profiles
+ */
+export async function getFriendsWithProfiles(userId: string): Promise<Array<{
+	id: string;
+	friendId: string;
+	profile: {
+		firstName?: string;
+		lastName?: string;
+		profilePhotoUrl?: string;
+		profession?: string;
+		email?: string;
+	} | null;
+	connectionDate: string | null;
+}>> {
+	try {
+		const connections = await getConnections(userId);
+		console.log('Found connections for user:', userId, connections.length);
+
+		// Fetch profiles for all friends
+		const friendsWithProfiles = await Promise.all(
+			connections.map(async (connection) => {
+				try {
+					const profileResponse = await client.models.UserProfile.list({
+						filter: { owner: { eq: connection.friendId } }
+					});
+
+					const profile = profileResponse.data?.[0] || null;
+					console.log('Friend profile for', connection.friendId, ':', profile);
+
+					return {
+						id: connection.id,
+						friendId: connection.friendId,
+						profile: profile ? {
+							firstName: profile.firstName || undefined,
+							lastName: profile.lastName || undefined,
+							profilePhotoUrl: profile.profilePhotoUrl || undefined,
+							profession: profile.profession || undefined,
+							email: profile.email || undefined,
+						} : null,
+						connectionDate: connection.createdAt,
+					};
+				} catch (error) {
+					console.error('Error fetching profile for friend:', connection.friendId, error);
+					return {
+						id: connection.id,
+						friendId: connection.friendId,
+						profile: null,
+						connectionDate: connection.createdAt,
+					};
+				}
+			})
+		);
+
+		return friendsWithProfiles;
+	} catch (error) {
+		console.error('Error getting friends with profiles:', error);
+		return [];
+	}
 }
 
 export class ConnectionService {

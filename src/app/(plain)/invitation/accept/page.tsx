@@ -4,7 +4,6 @@ import { Card, Alert, Button, Spinner } from 'react-bootstrap';
 import { EmailInvitationService } from '@/services/EmailInvitationService';
 import { useAuth } from '@/context/AuthProvider';
 import { BsCheckCircle, BsXCircle, BsPersonPlus, BsBoxArrowInRight, BsInfoCircle } from 'react-icons/bs';
-import { InvitationDebug } from '@/utils/InvitationDebug';
 
 const PublicInvitationAcceptPage = () => {
   const [searchParams] = useSearchParams();
@@ -19,9 +18,6 @@ const PublicInvitationAcceptPage = () => {
   const invitationId = searchParams.get('id');
 
   useEffect(() => {
-    // Add debug logging
-    InvitationDebug.logAllInvitations();
-    
     if (invitationId) {
       loadInvitation();
     } else {

@@ -8,6 +8,12 @@ const HomePost = lazy(() => import('@/app/(social)/(with-topbar)/posts/page'))
 const HomeVideo = lazy(() => import('@/app/(social)/feed/(no-container)/videos/page'))
 const HomeEvent = lazy(() => import('@/app/(plain)/event/page'))
 const LandingPage = lazy(() => import('@/app/(plain)/landing/page'))
+
+//debug pages
+const PopulateCognitoIdsPage = lazy(() => import('@/app/(social)/test/populate-cognito-ids/page'))
+const TestNewProfileCreation = lazy(() => import('@/app/(social)/test/delete-recreate-simulation/page'))
+const TestCognitoProfileCreation = lazy(() => import('@/components/TestCognitoProfileCreation'))
+const QuickProfileTest = lazy(() => import('@/components/QuickProfileTest'))
 const AppDownloadPage = lazy(() => import('@/app/(plain)/download/page'))
 
 
@@ -49,6 +55,8 @@ const AccountClose = lazy(() => import('@/app/(social)/settings/close-account/pa
 const HelpPage = lazy(() => import('@/app/(social)/help/page'))
 const HelpDetails = lazy(() => import('@/app/(social)/help/details/page'))
 const NotificationPage = lazy(() => import('@/app/(social)/(with-topbar)/notifications/page'))
+const Friends = lazy(() => import('@/app/(social)/friends/page'))
+const Organization = lazy(() => import('@/app/(social)/organization/page'))
 
 //auth routes
 const SignIn = lazy(() => import('@/app/(plain)/(authentication)/auth/sign-in/page'))
@@ -143,6 +151,26 @@ const generalRoutes: RoutesProps[] = [
     path: '/feed/create-page',
     name: 'Create Page',
     element: <CreatePage />,
+  },
+  {
+    path: '/test/populate-cognito-ids',
+    name: 'Populate Cognito IDs',
+    element: <PopulateCognitoIdsPage />,
+  },
+  {
+    path: '/test/delete-recreate-simulation',
+    name: 'Delete & Recreate Simulation',
+    element: <TestNewProfileCreation />,
+  },
+  {
+    path: '/test/cognito-profile-creation',
+    name: 'Test Cognito Profile Creation',
+    element: <TestCognitoProfileCreation />,
+  },
+  {
+    path: '/test/quick-profile',
+    name: 'Quick Profile Test',
+    element: <QuickProfileTest />,
   },
 ]
 
@@ -249,6 +277,16 @@ export  const socialWithTopbarRoutes: RoutesProps[] = [
     path: '/notifications',
     name: 'Notification',
     element: <NotificationPage />,
+  },
+  {
+    path: '/friends',
+    name: 'Friends',
+    element: <Friends />,
+  },
+  {
+    path: '/organization',
+    name: 'Organization',
+    element: <Organization />,
   },
   {
     path: '/events',

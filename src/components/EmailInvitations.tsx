@@ -33,7 +33,7 @@ const EmailInvitations: React.FC<EmailInvitationsProps> = ({ userId }) => {
           <div className="text-muted text-center py-4">
             No pending email invitations<br />
             <span style={{ fontSize: '0.95em' }}>
-              Email invitations you've sent will appear here until recipients register
+              Pending email invitations will appear here. Accepted invitations become connections.
             </span>
           </div>
         ) : (

@@ -37,9 +37,9 @@ export interface PendingInvitation {
 // Local storage key for pending invitations
 const PENDING_INVITATIONS_KEY = 'pendingEmailInvitations';
 
-// SES Configuration - Force sakthimari@gmail.com as the only sender
+// SES Configuration — set VITE_SES_FROM_EMAIL in your .env file
 const SES_REGION = import.meta.env.VITE_AWS_SES_REGION || 'us-east-1';
-const FROM_EMAIL = 'sakthimari@gmail.com'; // Fixed sender address
+const FROM_EMAIL = import.meta.env.VITE_SES_FROM_EMAIL || 'sakthimari@gmail.com';
 
 export class EmailInvitationService {
   /**
@@ -101,33 +101,7 @@ export class EmailInvitationService {
     }
   }
 
-  /**
-   * Debug: Create a test invitation record for testing
-   */
-  static async createTestInvitation(inviterUserId: string, recipientEmail: string, inviterName: string): Promise<void> {
-    try {
-      console.log('Creating test invitation:', { inviterUserId, recipientEmail, inviterName });
-      
-      const result = await this.createInvitation(inviterUserId, recipientEmail, inviterName, undefined);
-      console.log('Test invitation created:', result);
-      
-      // Also send email if possible
-      try {
-        await this.sendEmailNotification(
-          recipientEmail,
-          recipientEmail.split('@')[0], // Use email prefix as name
-          inviterName,
-          `Test invitation from ${inviterName}`,
-          result.data?.id || 'test-id'
-        );
-        console.log('Test invitation email sent');
-      } catch (emailError) {
-        console.warn('Could not send test email:', emailError);
-      }
-    } catch (error) {
-      console.error('Error creating test invitation:', error);
-    }
-  }
+ 
 
   /**
    * Debug SES configuration
@@ -386,9 +360,11 @@ If you don't want to receive invitations, please contact us.
         ...(inviterAvatar && inviterAvatar.trim() && { inviterAvatar: inviterAvatar.trim() })
       };
 
+      // alert(JSON.stringify(createData));
+
       console.log('Creating invitation with data:', createData);
 
-      alert(JSON.stringify(createData));
+      // alert(JSON.stringify(createData));
 
       const result = await client.models.Invitation.create(createData);
       
@@ -810,7 +786,10 @@ If you didn't expect this invitation, you can safely ignore this email.`;
   }
   static async listInvitedFriends(inviterId: string) {
     const result = await client.models.Invitation.list({
-      filter: { inviterId: { eq: inviterId } }
+      filter: { 
+        inviterId: { eq: inviterId },
+        status: { eq: 'pending' } // Only show pending invitations, exclude accepted/declined
+      }
     });
     return result.data || [];
   }
@@ -852,15 +831,141 @@ If you didn't expect this invitation, you can safely ignore this email.`;
         currentUser = await getCurrentUser();
         inviterId = currentUser.userId;
         inviterName = 'A friend'; // Default fallback
+
+        // alert(JSON.stringify(currentUser));
+        
+        // Debug current user information  
+        console.log('DEBUG: Current user info:', {
+          userId: currentUser.userId,
+          loginId: currentUser.signInDetails?.loginId,
+          username: currentUser.username,
+          signInDetails: currentUser.signInDetails
+        });
         
         // Try to get inviter's profile for name and avatar
         try {
-          const inviterProfile = await client.models.UserProfile.get({ id: inviterId });
-          console.log('DEBUG: Fetched inviter profile:', inviterProfile);
-          if (inviterProfile?.data) {
+          // PERFORMANCE OPTIMIZED: Use email query with secondary index instead of owner filter
+          // This is much faster with 1M+ records as it uses indexed email field
+          const inviterEmail = currentUser.signInDetails?.loginId;
+
+         console.log('DEBUG: Inviter email from Cognito:', inviterEmail);
+         
+          let inviterProfileResponse;
+          if (inviterEmail) {
+
+            console.log('DEBUG: Email is available, querying UserProfile...');
+
+            // First try efficient email-based query (indexed) - handle case sensitivity
+            console.log('DEBUG: Querying UserProfile by email:', inviterEmail);
+            
+            // Try exact match first
+            // inviterProfileResponse = await client.models.UserProfile.list({
+            //   filter: { 
+            //     email: { eq: inviterEmail }
+            //   },
+            //   limit: 1
+            // });
+
+            inviterProfileResponse = await client.models.UserProfile.list({
+                            filter: { email: { eq: inviterEmail } }
+                          });
+
+             console.log('DEBUG: Email query result:', inviterProfileResponse);
+
+             // alert("EMAIL QUERY ATTEMPTED for email: " + JSON.stringify(inviterProfileResponse));
+
+             // Clean debug output without encoded characters
+             if (inviterProfileResponse?.data?.length > 0) {
+               const profile = inviterProfileResponse.data[0];
+               const cleanProfile = {
+                 id: profile.id,
+                 email: profile.email,
+                 firstName: profile.firstName,
+                 lastName: profile.lastName,
+                 profilePhotoKey: profile.profilePhotoKey,
+                 profilePhotoUrl: profile.profilePhotoUrl
+               };
+               // alert("FOUND PROFILE: " + JSON.stringify(cleanProfile, null, 2));
+               console.log('DEBUG: Clean profile data:', cleanProfile);
+             } else {
+               // alert("NO PROFILE FOUND for email: " + inviterEmail);
+               console.log('DEBUG: No profile found for email:', inviterEmail);
+               
+               // Show what we're about to try for the fallback
+               console.log('DEBUG: Will try owner fallback query with inviterId:', inviterId);
+             }
+            
+            console.log('DEBUG: Email query result:', inviterProfileResponse);
+          }
+          
+   
+          
+          // ENHANCED DIAGNOSTIC: Deep email comparison and character analysis
+          try {
+            const allProfilesResponse = await client.models.UserProfile.list({ limit: 10 });
+            console.log('DEBUG: All UserProfile records:', allProfilesResponse.data?.map(p => ({
+              id: p.id,
+              email: p.email,
+              firstName: p.firstName,
+              lastName: p.lastName,
+              owner: (p as any).owner
+            })));
+            
+            console.log('=== DETAILED EMAIL ANALYSIS ===');
+            console.log('Cognito email raw:', JSON.stringify(inviterEmail));
+            console.log('Cognito email length:', inviterEmail?.length);
+            console.log('Cognito email char codes:', inviterEmail?.split('').map(c => c.charCodeAt(0)));
+            
+            if (allProfilesResponse.data) {
+              allProfilesResponse.data.forEach((profile, index) => {
+                console.log(`Profile ${index + 1} email raw:`, JSON.stringify(profile.email));
+                console.log(`Profile ${index + 1} email length:`, profile.email?.length);
+                console.log(`Profile ${index + 1} email char codes:`, profile.email?.split('').map(c => c.charCodeAt(0)));
+                console.log(`Profile ${index + 1} exact match:`, profile.email === inviterEmail);
+                console.log(`Profile ${index + 1} lowercase match:`, profile.email?.toLowerCase() === inviterEmail?.toLowerCase());
+                console.log(`Profile ${index + 1} trimmed match:`, profile.email?.trim() === inviterEmail?.trim());
+                console.log('---');
+              });
+            }
+            
+            // Try to find any possible match
+            const exactMatch = allProfilesResponse.data?.find(p => p.email === inviterEmail);
+            const lowerMatch = allProfilesResponse.data?.find(p => p.email?.toLowerCase() === inviterEmail?.toLowerCase());
+            const trimMatch = allProfilesResponse.data?.find(p => p.email?.trim() === inviterEmail?.trim());
+            
+            console.log('Exact match found:', !!exactMatch, exactMatch?.id);
+            console.log('Lowercase match found:', !!lowerMatch, lowerMatch?.id);
+            console.log('Trimmed match found:', !!trimMatch, trimMatch?.id);
+            
+            // Alert with comprehensive results
+            /*
+            alert(`EMAIL ANALYSIS:
+Cognito: "${inviterEmail}" (${inviterEmail?.length} chars)
+Profiles found: ${allProfilesResponse.data?.length}
+Profile emails: ${allProfilesResponse.data?.map(p => `"${p.email}"`).join(', ')}
+Exact matches: ${exactMatch ? 'YES' : 'NO'}
+Case-insensitive matches: ${lowerMatch ? 'YES' : 'NO'}
+Trimmed matches: ${trimMatch ? 'YES' : 'NO'}`);
+            */
+            
+          } catch (err) {
+            console.log('DEBUG: Could not fetch sample profiles:', err);
+            // alert('ERROR: Could not fetch profiles for analysis: ' + err);
+          }
+          
+          console.log('DEBUG: UserProfile query response:', inviterProfileResponse);
+
+           // alert(JSON.stringify(inviterProfileResponse));
+
+          const inviterProfile = inviterProfileResponse?.data?.[0]; // Get first result
+
+         
+          if (inviterProfile) {
+            console.log('DEBUG: Found inviter profile:', inviterProfile);
+            
             // Use first and last name from profile
-            const firstName = inviterProfile.data.firstName || '';
-            const lastName = inviterProfile.data.lastName || '';
+            const firstName = inviterProfile.firstName || '';
+            const lastName = inviterProfile.lastName || '';
             inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A friend';
 
             // Prefer storing S3 key for avatar, not a presigned URL
@@ -875,14 +980,14 @@ If you didn't expect this invitation, you can safely ignore this email.`;
               }
             };
 
-            const profile = inviterProfile.data as any;
+            const profile = inviterProfile as any;
             inviterAvatar = (profile.profilePhotoKey?.trim())
               || (profile.profilePhotoUrl ? extractKeyFromUrl(profile.profilePhotoUrl) : undefined)
               || undefined;
 
             console.log('DEBUG: Extracted inviter data:', { inviterName, inviterAvatar });
           } else {
-            console.log('DEBUG: No inviter profile data found');
+            console.log('DEBUG: No UserProfile found for owner:', inviterId);
           }
         } catch (profileError) {
           console.warn('Could not fetch inviter profile:', profileError);
@@ -900,32 +1005,8 @@ If you didn't expect this invitation, you can safely ignore this email.`;
         };
       }
 
-      // First, try to send email BEFORE creating invitation
+      // Step 1: Create invitation record in DB first (so we have the real ID for the email link)
       const tempInvitationId = Date.now().toString();
-      const emailResult = await this.sendEmailWithFallback(
-        recipientEmail,
-        recipientName || recipientEmail.split('@')[0],
-        inviterName,
-        inviteMessage || `Hi! I'd like to connect with you on our social network.`,
-        tempInvitationId,
-        false, // Don't use mailto fallback by default
-        inviterAvatar || undefined,
-        inviterId
-      );
-
-      alert(emailResult.success ? 'Invitation email sent successfully!' : `Failed to send invitation email: ${emailResult.error}`);
-
-      // If email sending failed completely, don't create invitation
-      if (!emailResult.success) {
-        console.error('Email sending failed completely:', emailResult.error);
-        return {
-          success: false,
-          message: `Failed to send invitation: ${emailResult.error}`,
-          error: emailResult.error
-        };
-      }
-
-      // Only create invitation if email was sent successfully (or mailto was opened)
       let invitationRecord;
       try {
         invitationRecord = await this.createInvitation(inviterId, recipientEmail, inviterName, inviterAvatar);
@@ -933,17 +1014,38 @@ If you didn't expect this invitation, you can safely ignore this email.`;
         console.warn('Database invitation creation failed, using local-only mode:', dbError);
         invitationRecord = { data: { id: tempInvitationId } };
       }
-      
       const invitationId = invitationRecord.data?.id || tempInvitationId;
 
-      let successMessage = '';
-      if (emailResult.method === 'SES') {
-        successMessage = `Email invitation sent to ${recipientEmail}! They will receive an email with options to accept or decline your connection request.`;
-      } else if (emailResult.method === 'mailto') {
-        successMessage = `Email client opened for ${recipientEmail}. Please send the email from your email client. They will receive options to accept or decline your connection request.`;
+      // Step 2: Send email via Lambda (server-side SES) with the real invitation ID
+      let emailMessageId: string | undefined;
+      let emailError: string | undefined;
+
+      try {
+        console.log('Calling sendInvitation Lambda for:', recipientEmail, 'invitationId:', invitationId);
+        const lambdaResult = await (client.queries as any).sendInvitation({
+          recipientEmail,
+          inviteMessage: inviteMessage || `Hi! I'd like to connect with you on our social network.`,
+          invitationId,
+          inviterName,
+        });
+        const parsed = JSON.parse(lambdaResult.data || '{}');
+        if (parsed.success) {
+          emailMessageId = parsed.messageId;
+          console.log('Lambda email sent successfully, messageId:', emailMessageId);
+        } else {
+          emailError = parsed.details || parsed.error || 'Email sending failed';
+          console.warn('Lambda reported email failure:', emailError);
+        }
+      } catch (lambdaError: any) {
+        emailError = lambdaError.message || 'Failed to call invitation Lambda';
+        console.error('Lambda invocation error:', lambdaError);
       }
-      
-  // Create local pending invitation record
+
+      const successMessage = emailError
+        ? `Invitation recorded for ${recipientEmail}. Note: email delivery issue — ${emailError}`
+        : `Invitation sent to ${recipientEmail}! They will receive an email with a link to connect.`;
+
+      // Create local pending invitation record
       const pendingInvitation: PendingInvitation = {
         id: invitationId,
         recipientEmail,
@@ -952,7 +1054,7 @@ If you didn't expect this invitation, you can safely ignore this email.`;
         status: 'pending',
         inviterId,
         inviterName,
-        messageId: emailResult.messageId,
+        messageId: emailMessageId,
       };
 
       // Add to localStorage for immediate UI update
@@ -1014,11 +1116,42 @@ If you didn't expect this invitation, you can safely ignore this email.`;
         
         // Try to get inviter's profile for name and avatar
         try {
-          const inviterProfile = await client.models.UserProfile.get({ id: inviterId });
-          if (inviterProfile?.data) {
+          // PERFORMANCE OPTIMIZED: Use email query with secondary index instead of owner filter
+          const inviterEmail = currentUser.signInDetails?.loginId;
+          
+          let inviterProfileResponse;
+          if (inviterEmail) {
+            inviterProfileResponse = await client.models.UserProfile.list({
+              filter: { 
+                email: { eq: inviterEmail }
+              },
+              limit: 1
+            });
+          }
+          
+
+          // alert("1----" + JSON.stringify(inviterProfileResponse));
+
+          // Fallback to owner filter if no email or no results
+          if (!inviterProfileResponse?.data?.[0]) {
+            inviterProfileResponse = await client.models.UserProfile.list({
+              filter: { 
+                owner: { eq: inviterId }
+              },
+              limit: 1
+            });
+          }
+
+          // alert("2-----" + JSON.stringify(inviterProfileResponse));
+          
+          const inviterProfile = inviterProfileResponse.data?.[0];
+
+          
+          
+          if (inviterProfile) {
             // Use first and last name from profile
-            const firstName = inviterProfile.data.firstName || '';
-            const lastName = inviterProfile.data.lastName || '';
+            const firstName = inviterProfile.firstName || '';
+            const lastName = inviterProfile.lastName || '';
             inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A friend';
 
             // Prefer S3 key over presigned URL
@@ -1031,7 +1164,7 @@ If you didn't expect this invitation, you can safely ignore this email.`;
                 return undefined;
               }
             };
-            const profile = inviterProfile.data as any;
+            const profile = inviterProfile as any;
             inviterAvatar = (profile.profilePhotoKey?.trim())
               || (profile.profilePhotoUrl ? extractKeyFromUrl(profile.profilePhotoUrl) : undefined)
               || undefined;
@@ -1304,11 +1437,38 @@ If you didn't expect this invitation, you can safely ignore this email.`;
         
         // Try to get inviter's profile for name and avatar
         try {
-          const inviterProfile = await client.models.UserProfile.get({ id: inviterId });
-          if (inviterProfile?.data) {
+          // PERFORMANCE OPTIMIZED: Use email query with secondary index instead of owner filter
+          const inviterEmail = currentUser.signInDetails?.loginId;
+          
+          let inviterProfileResponse;
+          if (inviterEmail) {
+            inviterProfileResponse = await client.models.UserProfile.list({
+              filter: { 
+                email: { eq: inviterEmail }
+              },
+              limit: 1
+            });
+          }
+          
+          // Fallback to owner filter if no email or no results
+          if (!inviterProfileResponse?.data?.[0]) {
+            inviterProfileResponse = await client.models.UserProfile.list({
+              filter: { 
+                owner: { eq: inviterId }
+              },
+              limit: 1
+            });
+          }
+          
+          const inviterProfile = inviterProfileResponse.data?.[0];
+
+
+
+          
+          if (inviterProfile) {
             // Use first and last name from profile
-            const firstName = inviterProfile.data.firstName || '';
-            const lastName = inviterProfile.data.lastName || '';
+            const firstName = inviterProfile.firstName || '';
+            const lastName = inviterProfile.lastName || '';
             inviterName = `${firstName} ${lastName}`.trim() || currentUser.signInDetails?.loginId || 'A friend';
             const extractKeyFromUrl = (urlStr: string): string | undefined => {
               try {
@@ -1319,7 +1479,7 @@ If you didn't expect this invitation, you can safely ignore this email.`;
                 return undefined;
               }
             };
-            const profile = inviterProfile.data as any;
+            const profile = inviterProfile as any;
             inviterAvatar = (profile.profilePhotoKey?.trim())
               || (profile.profilePhotoUrl ? extractKeyFromUrl(profile.profilePhotoUrl) : undefined)
               || undefined;
@@ -1406,8 +1566,10 @@ If you didn't expect this invitation, you can safely ignore this email.`;
    */
   static getPendingInvitations(): PendingInvitation[] {
     try {
-      const stored = localStorage.getItem(PENDING_INVITATIONS_KEY);
-      return stored ? JSON.parse(stored) : [];
+     // const stored = localStorage.getItem(PENDING_INVITATIONS_KEY);
+      //return stored ? JSON.parse(stored) : [];
+
+      return  [];
     } catch (error) {
       console.error('Error reading pending invitations:', error);
       return [];

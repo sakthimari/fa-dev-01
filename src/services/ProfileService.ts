@@ -1,7 +1,7 @@
 import { generateClient } from "aws-amplify/data";
 import type { Schema } from "../../amplify/data/resource";
 import { getImageUrl } from "@/utils/imageUtils";
-import { getCurrentUser } from 'aws-amplify/auth';
+import { getCurrentUser, fetchUserAttributes, fetchAuthSession } from 'aws-amplify/auth';
 
 const client = generateClient<Schema>();
 
@@ -17,41 +17,147 @@ export interface UserProfileData {
   website: string;
   profession: string;
   company: string;
-  joinDate?: string; // Date when user joined the platform
+  joinDate?: string;
   coverPhotoUrl?: string;
   profilePhotoUrl?: string;
   coverPhotoKey?: string;
   profilePhotoKey?: string;
 }
 
+/**
+ * Get both the Cognito username (used as `owner`) and sub (userId).
+ * With username_attributes: ["email"], owner = cognito:username = email.
+ * fetchUserAttributes is the most reliable way to get the email.
+ */
+async function getCurrentUserInfo() {
+  const user = await getCurrentUser();
+  let email = user.signInDetails?.loginId || '';
+
+  try {
+    const attrs = await fetchUserAttributes();
+    email = attrs.email || email;
+  } catch {
+    // fallback to signInDetails if fetchUserAttributes fails
+  }
+
+  return {
+    userId: user.userId,           // Cognito sub UUID
+    username: user.username,       // Cognito username (= email with email-based auth)
+    email,
+  };
+}
+
 export class ProfileService {
-  // Create or update user profile
+
+  static async getCognitoIds() {
+    try {
+      const user = await getCurrentUser();
+      const session = await fetchAuthSession();
+      return {
+        cognitoUserSub: user.userId || '',
+        cognitoIdentityId: session.identityId || '',
+        cognitoUserId: user.userId || '',
+      };
+    } catch {
+      return { cognitoUserSub: '', cognitoIdentityId: '', cognitoUserId: '' };
+    }
+  }
+
+  /**
+   * Find the current user's profile record.
+   * `owner` field = cognito:username = email address (with email-based Cognito auth)
+   */
+  private static async findCurrentUserProfile() {
+    const { userId, username, email } = await getCurrentUserInfo();
+
+    const { data: allProfiles, errors } = await client.models.UserProfile.list({ limit: 200 });
+
+    if (errors?.length) {
+      console.error('List profiles errors:', errors);
+    }
+
+    const match = (allProfiles || []).find(p => {
+      const owner = p.owner || '';
+      // owner = cognito:username claim = email address
+      return (
+        owner === username ||   // email address (primary match)
+        owner === email ||      // fallback
+        owner === userId ||     // sub UUID (some configs)
+        owner.startsWith(username + '::') ||
+        owner.startsWith(userId + '::')
+      );
+    });
+
+    return { profile: match || null, userId, username, email };
+  }
+
+  /** Get the current user's profile enriched with fresh S3 URLs */
+  static async getProfile() {
+    try {
+      const { profile } = await this.findCurrentUserProfile();
+      if (!profile) return null;
+      return await this._enrichProfile(profile);
+    } catch (error) {
+      console.error('Error fetching profile:', error);
+      throw error;
+    }
+  }
+
+  /** Create or update the current user's profile */
   static async saveProfile(profileData: UserProfileData) {
     try {
-      console.log('Saving profile data:', profileData);
-      
-      // First, try to get existing profile
-      const existingProfile = await this.getProfile();
-      
+      const { profile: existingProfile, userId, username, email: cognitoEmail } = await this.findCurrentUserProfile();
+
+      // Use the form's email, fallback to Cognito email
+      const email = profileData.email?.trim() || cognitoEmail;
+      if (!email) {
+        throw new Error('Email address is required. Please fill in your email.');
+      }
+
+      // DynamoDB rejects empty strings on indexed fields — use null instead
+      const displayName = `${profileData.firstName || ''} ${profileData.lastName || ''}`.trim() || null;
+
+      const payload: Record<string, any> = {
+        firstName: profileData.firstName?.trim() || null,
+        lastName: profileData.lastName?.trim() || null,
+        email,                                          // required, never null
+        phone: profileData.phone?.trim() || null,
+        birthday: profileData.birthday || null,
+        gender: profileData.gender || 'Male',
+        bio: profileData.bio?.trim() || null,
+        location: profileData.location?.trim() || null,
+        website: profileData.website?.trim() || null,
+        profession: profileData.profession?.trim() || null,
+        company: profileData.company?.trim() || null,
+        coverPhotoUrl: profileData.coverPhotoUrl || null,
+        profilePhotoUrl: profileData.profilePhotoUrl || null,
+        coverPhotoKey: profileData.coverPhotoKey || null,
+        profilePhotoKey: profileData.profilePhotoKey || null,
+        displayName,                                    // indexed — null if empty
+        cognitoUserId: userId || null,                  // indexed — null if empty
+        cognitoUserSub: userId || null,                 // indexed — null if empty
+      };
+
       if (existingProfile) {
-        console.log('Updating existing profile:', existingProfile.id);
-        // Update existing profile
-        const updatedProfile = await client.models.UserProfile.update({
+        console.log('Updating profile:', existingProfile.id);
+        const response = await (client.models.UserProfile.update as any)({
           id: existingProfile.id,
-          ...profileData,
+          ...payload,
         });
-        console.log('Profile updated successfully:', updatedProfile);
-        return updatedProfile;
+        if (response.errors?.length) {
+          throw new Error(response.errors[0]?.message || 'Update failed');
+        }
+        return response.data;
       } else {
-        console.log('Creating new profile');
-        // Create new profile with join date
-        const profileWithJoinDate = {
-          ...profileData,
-          joinDate: profileData.joinDate || new Date().toISOString()
-        };
-        const newProfile = await client.models.UserProfile.create(profileWithJoinDate);
-        console.log('Profile created successfully:', newProfile);
-        return newProfile;
+        console.log('Creating new profile for:', username || userId);
+        const response = await (client.models.UserProfile.create as any)({
+          ...payload,
+          joinDate: profileData.joinDate || new Date().toISOString(),
+        });
+        if (response.errors?.length) {
+          throw new Error(response.errors[0]?.message || 'Create failed');
+        }
+        return response.data;
       }
     } catch (error) {
       console.error('Error saving profile:', error);
@@ -59,95 +165,11 @@ export class ProfileService {
     }
   }
 
-  // Get user profile (returns the first profile for the authenticated user)
-  static async getProfile() {
-    try {
-      // Check for valid authentication token
-      let currentUser;
-      try {
-        currentUser = await getCurrentUser();
-        console.log('Current authenticated user:', currentUser);
-      } catch (authError) {
-        console.error('User not authenticated:', authError);
-        return null; // Return null instead of throwing error
-      }
-      
-      console.log('Fetching user profile for user:', currentUser.username);
-      
-      const { data: profiles } = await client.models.UserProfile.list({
-        authMode: 'userPool', // Ensure it uses user authentication
-        limit: 10, // Increase limit to see all profiles for debugging
-      });
-      
-      console.log('All profiles found:', profiles);
-      console.log('Number of profiles found:', profiles.length);
-      
-      if (profiles.length === 0) {
-        console.log('No profile found for current user');
-        return null;
-      }
-      
-      // Find profile that belongs to current user
-      const userProfile = profiles.find(profile => {
-        console.log('Checking profile owner:', profile.owner, 'vs current user:', currentUser.username);
-        return profile.owner === currentUser.username;
-      });
-      
-      if (!userProfile) {
-        console.log('No profile found matching current user');
-        return null;
-      }
-      
-      console.log('Found matching profile:', userProfile);
-      
-      // Generate fresh URLs for images if keys exist
-      let profilePhotoUrl = userProfile.profilePhotoUrl || '';
-      let coverPhotoUrl = userProfile.coverPhotoUrl || '';
-      
-      if (userProfile.profilePhotoKey) {
-        try {
-          const freshProfileUrl = await getImageUrl(userProfile.profilePhotoKey);
-          if (freshProfileUrl) {
-            profilePhotoUrl = freshProfileUrl;
-            console.log('Generated fresh profile photo URL:', profilePhotoUrl);
-          }
-        } catch (error) {
-          console.error('Error generating profile photo URL:', error);
-        }
-      }
-      
-      if (userProfile.coverPhotoKey) {
-        try {
-          const freshCoverUrl = await getImageUrl(userProfile.coverPhotoKey);
-          if (freshCoverUrl) {
-            coverPhotoUrl = freshCoverUrl;
-            console.log('Generated fresh cover photo URL:', coverPhotoUrl);
-          }
-        } catch (error) {
-          console.error('Error generating cover photo URL:', error);
-        }
-      }
-      
-      const enrichedProfile = {
-        ...userProfile,
-        profilePhotoUrl,
-        coverPhotoUrl
-      };
-      
-      console.log('Profile with fresh URLs:', enrichedProfile);
-      return enrichedProfile;
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-      throw error;
-    }
-  }
-
-  // Delete user profile
   static async deleteProfile() {
     try {
-      const existingProfile = await this.getProfile();
-      if (existingProfile) {
-        await client.models.UserProfile.delete({ id: existingProfile.id });
+      const { profile } = await this.findCurrentUserProfile();
+      if (profile) {
+        await client.models.UserProfile.delete({ id: profile.id });
       }
     } catch (error) {
       console.error('Error deleting profile:', error);
@@ -155,54 +177,51 @@ export class ProfileService {
     }
   }
 
-  // Get profile by user ID (for other users)
-  static async getProfileByUserId(userId: string) {
+  static async getProfileById(profileId: string) {
     try {
-      console.log('Getting profile for user ID:', userId);
-      
-      const response = await client.models.UserProfile.list({
-        filter: {
-          owner: {
-            eq: userId
-          }
-        }
-      });
-
-      if (response.data && response.data.length > 0) {
-        const profile = response.data[0];
-        
-        // Generate fresh URLs for profile and cover photos
-        let profilePhotoUrl = profile.profilePhotoUrl;
-        let coverPhotoUrl = profile.coverPhotoUrl;
-
-        if (profile.profilePhotoKey) {
-          try {
-            profilePhotoUrl = await getImageUrl(profile.profilePhotoKey);
-          } catch (error) {
-            console.warn('Could not generate fresh profile photo URL:', error);
-          }
-        }
-
-        if (profile.coverPhotoKey) {
-          try {
-            coverPhotoUrl = await getImageUrl(profile.coverPhotoKey);
-          } catch (error) {
-            console.warn('Could not generate fresh cover photo URL:', error);
-          }
-        }
-
-        return {
-          ...profile,
-          profilePhotoUrl,
-          coverPhotoUrl,
-        };
-      }
-      
-      return null;
+      const { data: profile } = await client.models.UserProfile.get({ id: profileId });
+      if (!profile) return null;
+      return await this._enrichProfile(profile);
     } catch (error) {
-      console.error('Error getting profile by user ID:', error);
+      console.error('Error getting profile by ID:', error);
       return null;
     }
+  }
+
+  static async getProfileByUserId(userId: string) {
+    try {
+      const { data: allProfiles } = await client.models.UserProfile.list({ limit: 200 });
+      const profile = (allProfiles || []).find(p =>
+        (p as any).cognitoUserId === userId ||
+        p.owner === userId ||
+        p.owner?.startsWith(userId + '::') ||
+        p.owner?.endsWith('::' + userId)  // matches "email::sub" Cognito owner format
+      );
+      return profile ? await this._enrichProfile(profile) : null;
+    } catch (error) {
+      console.error('Error getting profile by userId:', error);
+      return null;
+    }
+  }
+
+  static async getProfileByCognitoUserId(userId: string) {
+    return this.getProfileByUserId(userId);
+  }
+
+  private static async _enrichProfile(profile: any) {
+    let profilePhotoUrl = profile.profilePhotoUrl || '';
+    let coverPhotoUrl = profile.coverPhotoUrl || '';
+
+    if (profile.profilePhotoKey) {
+      const url = await getImageUrl(profile.profilePhotoKey);
+      if (url) profilePhotoUrl = url;
+    }
+    if (profile.coverPhotoKey) {
+      const url = await getImageUrl(profile.coverPhotoKey);
+      if (url) coverPhotoUrl = url;
+    }
+
+    return { ...profile, profilePhotoUrl, coverPhotoUrl };
   }
 }
 
