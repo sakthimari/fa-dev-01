@@ -42,6 +42,9 @@
     "yup": "^1.2.0",
     "zuck.js": "^2.1.1"
   },
+  "optionalDependencies": {
+    "@parcel/watcher-linux-x64-glibc": "2.5.1"
+  },
   "devDependencies": {
     "@aws-amplify/backend-cli": "^1.8.0",
     "@types/react": "^18.2.15",
