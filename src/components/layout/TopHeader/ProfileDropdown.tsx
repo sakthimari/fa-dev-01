@@ -7,7 +7,6 @@ import { BsCardText, BsCircleHalf, BsGear, BsLifePreserver, BsMoonStars, BsPower
 
 import type { ThemeType } from '@/types/context'
 
-import avatar7 from '@/assets/images/avatar/07.jpg'
 import { developedByLink } from '@/context/constants'
 import { useLayoutContext } from '@/context/useLayoutContext'
 import { useProfile } from '@/hooks/useProfile'
@@ -27,6 +26,12 @@ const ProfileDropdown = () => {
   const { profile, refreshProfile } = useProfile()
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null)
   const { signOut, loading } = useAuth()
+
+  const displayName = profile?.firstName && profile?.lastName
+    ? `${profile.firstName} ${profile.lastName}`
+    : profile?.firstName || 'Family Member'
+
+  const fallbackAvatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=2F6690&color=ffffff&bold=true`
 
   // Refresh profile data when component mounts
   useEffect(() => {
@@ -79,23 +84,20 @@ const ProfileDropdown = () => {
         data-bs-display="static"
         data-bs-toggle="dropdown"
         aria-expanded="false">
-        <img className="avatar-img rounded-2" src={profileImageUrl || avatar7} alt="avatar" />
+        <img className="avatar-img rounded-2" src={profileImageUrl || fallbackAvatarUrl} alt="avatar" />
       </DropdownToggle>
       <DropdownMenu className="dropdown-animation dropdown-menu-end pt-3 small me-md-n3" aria-labelledby="profileDropdown">
         <li className="px-3">
           <div className="d-flex align-items-center position-relative">
             <div className="avatar me-3">
-              <img className="avatar-img rounded-circle" src={profileImageUrl || avatar7} alt="avatar" />
+              <img className="avatar-img rounded-circle" src={profileImageUrl || fallbackAvatarUrl} alt="avatar" />
             </div>
             <div>
               <Link className="h6 stretched-link" to="">
-                {profile?.firstName && profile?.lastName 
-                  ? `${profile.firstName} ${profile.lastName}` 
-                  : profile?.firstName || 'Lori Ferguson'
-                }
+                {displayName}
               </Link>
               <p className="small m-0">
-                {profile?.profession || 'Web Developer'}
+                {profile?.profession || 'Member at Family Connect'}
               </p>
             </div>
           </div>

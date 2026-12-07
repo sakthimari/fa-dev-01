@@ -5,7 +5,6 @@ import { getImageUrl } from '@/utils/imageUtils'
 import type { ProfilePanelLink } from '@/types/data'
 import { Card, CardBody, CardFooter } from 'react-bootstrap'
 
-import avatar7 from '@/assets/images/avatar/07.jpg'
 import bgBannerImg from '@/assets/images/bg/01.jpg'
 import { Link } from 'react-router-dom'
 
@@ -17,6 +16,12 @@ const ProfilePanel = ({ links }: ProfilePanelProps) => {
   const { profile, refreshProfile } = useProfile()
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null)
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
+
+  const displayName = profile?.firstName && profile?.lastName
+    ? `${profile.firstName} ${profile.lastName}`
+    : profile?.firstName || 'Family Member'
+
+  const fallbackAvatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=2F6690&color=ffffff&bold=true`
 
   // Refresh profile data when component mounts
   useEffect(() => {
@@ -56,32 +61,29 @@ const ProfilePanel = ({ links }: ProfilePanelProps) => {
           <div className="text-center">
             <div className="avatar avatar-lg mt-n5 mb-3">
               <span role="button">
-                <img 
-                  height={64} 
-                  width={64} 
-                  src={profileImageUrl || avatar7} 
-                  alt="avatar" 
-                  className="avatar-img rounded border border-white border-3" 
+                <img
+                  height={64}
+                  width={64}
+                  src={profileImageUrl || fallbackAvatarUrl}
+                  alt="avatar"
+                  className="avatar-img rounded border border-white border-3"
                 />
               </span>
             </div>
 
             <h5 className="mb-0">
               <Link to="">
-                {profile?.firstName && profile?.lastName 
-                  ? `${profile.firstName} ${profile.lastName}` 
-                  : profile?.firstName || 'Sam Lanson'
-                }
+                {displayName}
               </Link>
             </h5>
             <small>
-              {profile?.profession && profile?.company 
+              {profile?.profession && profile?.company
                 ? `${profile.profession} at ${profile.company}`
-                : profile?.profession || 'Web Developer at Webestica'
+                : profile?.profession || 'Member at Family Connect'
               }
             </small>
             <p className="mt-3">
-              {profile?.bio || "I'd love to change the world, but they won't give me the source code."}
+              {profile?.bio || 'Add a bio to tell your family more about you.'}
             </p>
 
             <div className="hstack gap-2 gap-xl-3 justify-content-center">

@@ -142,11 +142,10 @@ const ModernSignInForm = () => {
       <div className="d-flex flex-column align-items-center text-center mb-4" style={{ gap: '14px' }}>
         <div
           className="d-flex align-items-center justify-content-center"
-          style={{ width: '52px', height: '52px', borderRadius: '16px', background: ACCENT }}
+          style={{ width: '52px', height: '52px', borderRadius: '8px', background: ACCENT }}
         >
           <svg width="26" height="26" viewBox="0 0 34 34" fill="none" aria-hidden="true">
-            <circle cx="13" cy="17" r="9" stroke="#FFFFFF" strokeWidth="1.8" />
-            <circle cx="21" cy="17" r="9" stroke="#FFFFFF" strokeOpacity="0.65" strokeWidth="1.8" />
+            <text x="17" y="24.5" textAnchor="middle" fontFamily="'Segoe UI', Arial, sans-serif" fontSize="21" fontWeight="900" fill="#FFFFFF">fc</text>
           </svg>
         </div>
         <div>

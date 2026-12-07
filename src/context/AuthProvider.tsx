@@ -121,9 +121,10 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
 
       const isAuthPage = location.pathname.startsWith('/modern-auth/')
       const isInvitationPage = location.pathname.startsWith('/invitation/')
+      const isLegalPage = location.pathname === '/terms' || location.pathname === '/privacy'
       const isAuthenticated = !!user
-      
-      if (!isAuthenticated && !isAuthPage && !isInvitationPage) {
+
+      if (!isAuthenticated && !isAuthPage && !isInvitationPage && !isLegalPage) {
         // User is not authenticated and not on auth page, redirect to login
         navigate('/modern-auth/sign-in', { replace: true })
       } else if (isAuthenticated && isAuthPage) {

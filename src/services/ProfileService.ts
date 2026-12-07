@@ -117,8 +117,39 @@ export class ProfileService {
   /** Get the current user's profile enriched with fresh S3 URLs */
   static async getProfile() {
     try {
-      const { profile } = await this.findCurrentUserProfile();
-      if (!profile) return null;
+      const { profile, email } = await this.findCurrentUserProfile();
+      if (!profile) {
+        // New users don't have a UserProfile record until they save one —
+        // fall back to the name they entered at sign-up (stored as Cognito
+        // given_name/family_name) instead of showing a generic placeholder.
+        let firstName = '';
+        let lastName = '';
+        try {
+          const attrs = await fetchUserAttributes();
+          firstName = attrs.given_name || '';
+          lastName = attrs.family_name || '';
+        } catch {
+          // ignore — fall through with empty names
+        }
+        if (!firstName && !lastName) return null;
+        return {
+          firstName,
+          lastName,
+          email,
+          phone: '',
+          birthday: '',
+          gender: 'Male',
+          bio: '',
+          location: '',
+          website: '',
+          profession: '',
+          company: '',
+          coverPhotoUrl: '',
+          profilePhotoUrl: '',
+          coverPhotoKey: '',
+          profilePhotoKey: '',
+        };
+      }
       return await this._enrichProfile(profile);
     } catch (error) {
       console.error('Error fetching profile:', error);

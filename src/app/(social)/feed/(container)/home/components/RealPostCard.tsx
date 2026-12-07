@@ -34,6 +34,7 @@ import { PostService, PostData } from '@/services/PostService'
 import { getCurrentUser } from 'aws-amplify/auth'
 import { useProfile } from '@/hooks/useProfile'
 import CommentSection from './CommentSection'
+import { Link } from 'react-router-dom'
 
 interface RealPostCardProps {
   post: PostData
@@ -185,13 +186,18 @@ const RealPostCard = ({ post, onDelete, onLike, onHide, onMuteAuthor }: RealPost
     return date.toLocaleDateString()
   }
 
+  const authorProfileLink = isOwnPost ? '/profile/feed' : `/feed/family/${post.authorId}`
+  const authorLinkState = isOwnPost ? undefined : {
+    friendProfile: { firstName: post.authorName, profilePhotoUrl: getProfilePhotoUrl() },
+  }
+
   return (
     <>
       <Card id={`post-${post.id}`}>
         <CardHeader className="border-0 pb-0">
           <div className="d-flex align-items-center justify-content-between">
             <div className="d-flex align-items-center">
-              <div className="avatar avatar-story me-2">
+              <Link to={authorProfileLink} state={authorLinkState} className="avatar avatar-story me-2">
                 <img
                   className="avatar-img rounded-circle"
                   src={getProfilePhotoUrl()}
@@ -222,11 +228,13 @@ const RealPostCard = ({ post, onDelete, onLike, onHide, onMuteAuthor }: RealPost
                     }
                   }}
                 />
-              </div>
+              </Link>
               <div>
                 <div className="nav nav-divider">
                   <h6 className="nav-item card-title mb-0">
-                    {post.authorName}
+                    <Link to={authorProfileLink} state={authorLinkState} className="text-reset text-decoration-none">
+                      {post.authorName}
+                    </Link>
                     {post.feeling && <span className="fw-normal text-muted"> — feeling {post.feeling}</span>}
                   </h6>
                   <span className="nav-item small">{formatTimeAgo(post.createdAt)}</span>

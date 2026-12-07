@@ -551,15 +551,21 @@ const Friends = () => {
                   <Col xs={6} key={conn.id}>
                     <Card className="text-center h-100">
                       <CardBody className="p-3">
-                        <div className="avatar avatar-lg mx-auto mb-2">
-                          <img
-                            className="avatar-img rounded-circle"
-                            src={friendProfile.profilePhotoUrl || avatar7}
-                            alt={fullName}
-                            style={{ width: '64px', height: '64px', objectFit: 'cover' }}
-                          />
-                        </div>
-                        <h6 className="card-title mb-1">{fullName}</h6>
+                        <Link
+                          to={`/feed/family/${conn.friendId}`}
+                          state={{ friendProfile, fullName }}
+                          className="text-decoration-none text-reset"
+                        >
+                          <div className="avatar avatar-lg mx-auto mb-2">
+                            <img
+                              className="avatar-img rounded-circle"
+                              src={friendProfile.profilePhotoUrl || avatar7}
+                              alt={fullName}
+                              style={{ width: '64px', height: '64px', objectFit: 'cover' }}
+                            />
+                          </div>
+                          <h6 className="card-title mb-1">{fullName}</h6>
+                        </Link>
                         <p className="small text-muted mb-2">
                           {mutualConnections} mutual connections
                         </p>
@@ -592,6 +598,12 @@ const ProfileLayout = ({ children }: ChildrenType) => {
   const [profileImageUrl, setProfileImageUrl] = useState<string | null>(null)
   const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
   const [connectionsCount, setConnectionsCount] = useState<number | null>(null)
+
+  const selfDisplayName = profile?.firstName && profile?.lastName
+    ? `${profile.firstName} ${profile.lastName}`
+    : profile?.firstName || 'Family Member'
+
+  const selfFallbackAvatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(selfDisplayName)}&background=2F6690&color=ffffff&bold=true`
 
   // Keep the Connections nav badge in sync with the real connection count
   useEffect(() => {
@@ -684,17 +696,14 @@ const ProfileLayout = ({ children }: ChildrenType) => {
                       <div className="avatar avatar-xxl mt-n5 mb-3">
                         <img 
                           className="avatar-img rounded-circle border border-white border-3" 
-                          src={profileImageUrl || avatar7} 
-                          alt="avatar" 
+                          src={profileImageUrl || selfFallbackAvatarUrl}
+                          alt="avatar"
                         />
                       </div>
                     </div>
                     <div className="ms-sm-4 mt-sm-3">
                       <h1 className="mb-0 h5">
-                        {profile?.firstName && profile?.lastName 
-                          ? `${profile.firstName} ${profile.lastName}` 
-                          : profile?.firstName || 'User'
-                        } <BsPatchCheckFill className="text-success small" />
+                        {selfDisplayName} <BsPatchCheckFill className="text-success small" />
                       </h1>
                       <p>{profile?.email || '250 connections'}</p>
                     </div>

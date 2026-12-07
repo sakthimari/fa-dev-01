@@ -27,6 +27,7 @@ const EventDetails = lazy(() => import('@/app/(social)/feed/(container)/events/[
 const EventDetails2 = lazy(() => import('@/app/(plain)/events/details/page'))
 const Groups = lazy(() => import('@/app/(social)/feed/(container)/groups/page'))
 const GroupDetails = lazy(() => import('@/app/(social)/feed/(container)/groups/[groupId]/page'))
+const FamilyMemberProfile = lazy(() => import('@/app/(social)/feed/(container)/family/[memberId]/page'))
 const PostVideos = lazy(() => import('@/app/(social)/feed/(container)/post-videos/page'))
 const PostVideoDetails = lazy(() => import('@/app/(social)/feed/(container)/post-videos/details/page'))
 const PostDetails = lazy(() => import('@/app/(social)/(with-topbar)/feed/post-details/page'))
@@ -73,6 +74,10 @@ const DeclineInvitation = lazy(() => import('@/app/(social)/invitation/decline/p
 const ModernSignIn = lazy(() => import('@/app/(plain)/(authentication)/modern-auth/sign-in/page'))
 const ModernSignUp = lazy(() => import('@/app/(plain)/(authentication)/modern-auth/sign-up/page'))
 const ModernForgotPassword = lazy(() => import('@/app/(plain)/(authentication)/modern-auth/forgot-password/page'))
+
+//legal pages
+const TermsOfService = lazy(() => import('@/app/(plain)/terms/page'))
+const PrivacyPolicy = lazy(() => import('@/app/(plain)/privacy/page'))
 
 const NotFoundPage = lazy(() => import('@/app/(social)/(with-topbar)/not-found/page'))
 const OfflinePage = lazy(() => import('@/app/(plain)/offline/page'))
@@ -135,6 +140,11 @@ const generalRoutes: RoutesProps[] = [
     path: '/feed/groups/:groupId',
     name: 'Group Details',
     element: <GroupDetails />,
+  },
+  {
+    path: '/feed/family/:memberId',
+    name: 'Family Member Profile',
+    element: <FamilyMemberProfile />,
   },
   {
     path: '/feed/post-videos',
@@ -417,6 +427,16 @@ export const authRoutes: RoutesProps[] = [
     path: '/modern-auth/forgot-password',
     name: 'Modern Forgot Password',
     element: <ModernForgotPassword />,
+  },
+  {
+    path: '/terms',
+    name: 'Terms of Service',
+    element: <TermsOfService />,
+  },
+  {
+    path: '/privacy',
+    name: 'Privacy Policy',
+    element: <PrivacyPolicy />,
   },
 ]
 

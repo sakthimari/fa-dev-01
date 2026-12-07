@@ -1,7 +1,12 @@
 
 import { Link } from 'react-router-dom'
 import { useEffect, useRef, type FC } from 'react'
-import Zuck from 'zuck.js'
+import * as ZuckModule from 'zuck.js'
+
+// zuck.js ships a UMD bundle without a proper ESM default export, which
+// Rollup can't resolve statically during a production build (Vite's dev
+// server handles the CJS interop more leniently).
+const Zuck = ((ZuckModule as any).default ?? ZuckModule) as any
 
 // Note: CSS is imported through the main SCSS file to avoid import issues
 
