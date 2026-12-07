@@ -20,5 +20,4 @@ frontend:
       - node_modules/**/*
   environment:
     variables:
-      APP_URL: 'https://main.d14dyhki3v6xyw.amplifyapp.com/modern-auth/sign-in'
-  
+      APP_URL: 'https://main.d14dyhki3v6xyw.amplifyapp.com'
