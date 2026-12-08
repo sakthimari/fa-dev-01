@@ -202,28 +202,26 @@ export class ConnectionService {
 				createdAt: new Date().toISOString(),
 			});
 			
-			// Get inviter's profile information to create personalized notification
+			// Get inviter's profile information to create personalized notification.
+			// invite.inviterId is the inviter's Cognito user ID, not the UserProfile
+			// record's own `id`, so it must be looked up via ProfileService (which
+			// matches on cognitoUserId/owner) rather than UserProfile.get({ id }).
 			try {
-				const inviterProfile = await client.models.UserProfile.get({ id: invite.inviterId });
-				console.log('Inviter profile:', inviterProfile?.data);
-				
-								const inviterName = inviterProfile?.data?.firstName || 'Someone';
-								const extractKeyFromUrl = (urlStr: string): string | undefined => {
-									try {
-										const u = new URL(urlStr);
-										const path = u.pathname.startsWith('/') ? u.pathname.slice(1) : u.pathname;
-										return path.startsWith('public/') ? path.slice('public/'.length) : path;
-									} catch {
-										return undefined;
-									}
-								};
-								const profile: any = inviterProfile?.data || {};
-								const inviterAvatar = (profile.profilePhotoKey?.trim())
-									|| (profile.profilePhotoUrl ? extractKeyFromUrl(profile.profilePhotoUrl) : undefined)
-									|| undefined;
-				
+				const { ProfileService } = await import('./ProfileService');
+				const inviterProfile = await ProfileService.getProfileByUserId(invite.inviterId);
+				console.log('Inviter profile:', inviterProfile);
+
+				const resolvedName = [inviterProfile?.firstName, inviterProfile?.lastName]
+					.filter(Boolean)
+					.join(' ')
+					.trim();
+				// Fall back to the name already resolved and stored on the invitation
+				// at send time, then to a generic label if neither is available.
+				const inviterName = resolvedName || invite.inviterName || 'A family member';
+				const inviterAvatar = inviterProfile?.profilePhotoKey || (invite as any).inviterAvatar || undefined;
+
 				console.log('Creating friend request notification with:', { newUserId, inviterName, inviterAvatar });
-				
+
 				// Create friend request notification for the newly registered user
 				const notificationResult = await NotificationService.createFriendRequestNotification(
 					newUserId,
@@ -231,16 +229,16 @@ export class ConnectionService {
 					inviterAvatar,
 					invite.inviterId // Pass the inviter ID
 				);
-				
+
 				console.log('Notification creation result:', notificationResult);
-				
+
 				console.log(`Created friend request notification for ${newUserEmail} from ${inviterName}`);
 			} catch (error) {
 				console.warn('Could not create friend request notification:', error);
-				// Fallback: create notification without inviter details
+				// Fallback: use the name already stored on the invitation, if any
 				const fallbackResult = await NotificationService.createFriendRequestNotification(
 					newUserId,
-					'Someone',
+					invite.inviterName || 'A family member',
 					undefined,
 					invite.inviterId // Still pass the inviter ID if available
 				);
