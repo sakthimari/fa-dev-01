@@ -287,8 +287,61 @@ export class PostService {
 
       // Process posts and regenerate image URLs from keys
       const posts: PostData[] = await Promise.all(
-        postsToProcess.map(async (post) => {
-          let freshImageUrls: string[] = []
+        postsToProcess.map((post) => this.transformRawPost(post, currentUserId))
+      )
+
+      // Sort by creation date (newest first)
+      posts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
+      return {
+        posts,
+        nextToken: currentNextToken || undefined
+      }
+    } catch (error) {
+      console.error('Error fetching posts:', error)
+      throw new Error('Failed to load posts. Please try again.')
+    }
+  }
+
+  /**
+   * Get a specific author's own posts (e.g. for viewing a family member's profile)
+   */
+  static async getPostsByAuthor(authorId: string, limit: number = 20): Promise<PostData[]> {
+    try {
+      const currentUser = await getCurrentUser()
+
+      const result = await withRetry(
+        () => client.models.Post.list({
+          filter: { authorId: { eq: authorId } },
+          limit,
+          authMode: 'userPool'
+        }),
+        { data: [] }
+      )
+
+      if (!result.data || result.data.length === 0) {
+        return []
+      }
+
+      const posts: PostData[] = await Promise.all(
+        result.data.map((post) => this.transformRawPost(post, currentUser.userId))
+      )
+
+      posts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+
+      return posts
+    } catch (error) {
+      console.error('Error fetching posts by author:', error)
+      return []
+    }
+  }
+
+  /**
+   * Shared per-post transform: regenerates fresh image/video/avatar URLs and
+   * the live comment count for a single raw Post record.
+   */
+  private static async transformRawPost(post: any, currentUserId: string): Promise<PostData> {
+      let freshImageUrls: string[] = []
           
           // Regenerate image URLs from keys to ensure they're not expired
           if (post.imageKeys && post.imageKeys.length > 0) {
@@ -424,36 +477,22 @@ export class PostService {
             console.warn('Failed to get actual comment count for post:', post.id, error);
           }
 
-          return {
-            id: post.id,
-            content: post.content || '',
-            imageKeys: (post.imageKeys || []).filter((key: any): key is string => key !== null),
-            imageUrls: freshImageUrls,
-            videoKeys: (post.videoKeys || []).filter((key: any): key is string => key !== null),
-            videoUrls: freshVideoUrls,
-            feeling: post.feeling || '',
-            authorId: post.authorId || '',
-            authorName: post.authorName || '',
-            authorProfilePhoto: freshAuthorProfilePhoto,
-            createdAt: post.createdAt || '',
-            updatedAt: post.updatedAt || '',
-            likes: post.likes || 0,
-            comments: actualCommentCount
-          }
-        })
-      )
-
-      // Sort by creation date (newest first)
-      posts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-
       return {
-        posts,
-        nextToken: currentNextToken || undefined
+        id: post.id,
+        content: post.content || '',
+        imageKeys: (post.imageKeys || []).filter((key: any): key is string => key !== null),
+        imageUrls: freshImageUrls,
+        videoKeys: (post.videoKeys || []).filter((key: any): key is string => key !== null),
+        videoUrls: freshVideoUrls,
+        feeling: post.feeling || '',
+        authorId: post.authorId || '',
+        authorName: post.authorName || '',
+        authorProfilePhoto: freshAuthorProfilePhoto,
+        createdAt: post.createdAt || '',
+        updatedAt: post.updatedAt || '',
+        likes: post.likes || 0,
+        comments: actualCommentCount
       }
-    } catch (error) {
-      console.error('Error fetching posts:', error)
-      throw new Error('Failed to load posts. Please try again.')
-    }
   }
 
   /**
