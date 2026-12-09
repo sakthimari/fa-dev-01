@@ -1,7 +1,7 @@
 import { Alert, Button, Card, CardBody, CardHeader, CardTitle } from 'react-bootstrap'
 import { Link, useNavigate } from 'react-router-dom'
 import PageMetaData from '@/components/PageMetaData'
-import { getConnections, removeConnection } from '@/services/ConnectionService'
+import { getConnections, removeConnection, blockUser } from '@/services/ConnectionService'
 import { ProfileService } from '@/services/ProfileService'
 import { useAuth } from '@/context/AuthProvider'
 import { useState, useEffect } from 'react'
@@ -38,6 +38,7 @@ const Connections = () => {
   const [loading, setLoading] = useState(true)
   const [actionError, setActionError] = useState('')
   const [removingId, setRemovingId] = useState<string | null>(null)
+  const [blockingId, setBlockingId] = useState<string | null>(null)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
 
   const fetchConnectionsAndInvitations = async () => {
@@ -112,6 +113,25 @@ const Connections = () => {
       setActionError(error instanceof Error ? error.message : 'Failed to remove connection. Please try again.')
     } finally {
       setRemovingId(null)
+    }
+  }
+
+  const handleBlockConnection = async (connection: RealConnection) => {
+    if (!user?.userId) return
+    if (!window.confirm(`Block ${connection.user?.name || 'this person'}? They will be removed from your connections.`)) return
+    setActionError('')
+    setBlockingId(connection.id)
+    try {
+      const result = await blockUser(user.userId, connection.friendId)
+      if (result.success) {
+        setRealConnections(prev => prev.filter(c => c.id !== connection.id))
+      } else {
+        setActionError(result.error || 'Failed to block user. Please try again.')
+      }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Failed to block user. Please try again.')
+    } finally {
+      setBlockingId(null)
     }
   }
 
@@ -272,6 +292,15 @@ const Connections = () => {
                     onClick={() => handleRemoveConnection(connection)}
                   >
                     {removingId === connection.id ? 'Removing...' : 'Remove'}
+                  </Button>
+                  <Button
+                    variant="outline-danger"
+                    size="sm"
+                    className="mb-0 me-2"
+                    disabled={blockingId === connection.id}
+                    onClick={() => handleBlockConnection(connection)}
+                  >
+                    {blockingId === connection.id ? 'Blocking...' : 'Block'}
                   </Button>
                   <Button
                     variant="primary-soft"

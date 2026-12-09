@@ -103,6 +103,32 @@ export async function removeConnection(userId: string, friendId: string): Promis
 }
 
 /**
+ * Block a user: removes any existing connection between the two users and
+ * records the block so the blocked user no longer shows up as connected.
+ */
+export async function blockUser(userId: string, blockedId: string): Promise<{ success: boolean; error?: string }> {
+	try {
+		await removeConnection(userId, blockedId);
+
+		const { data: existing } = await client.models.BlockedUser.list({
+			filter: { blockerId: { eq: userId }, blockedId: { eq: blockedId } }
+		});
+
+		if (!existing || existing.length === 0) {
+			await client.models.BlockedUser.create({ blockerId: userId, blockedId });
+		}
+
+		return { success: true };
+	} catch (error) {
+		console.error('Error blocking user:', error);
+		return {
+			success: false,
+			error: error instanceof Error ? error.message : 'Failed to block user'
+		};
+	}
+}
+
+/**
  * Get friends list with their profiles
  */
 export async function getFriendsWithProfiles(userId: string): Promise<Array<{

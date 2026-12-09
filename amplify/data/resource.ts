@@ -134,6 +134,14 @@ const schema = a.schema({
     .authorization((allow) => [allow.authenticated()])
     .secondaryIndexes((index) => [index("inviterId"), index("friendId")]),
 
+  BlockedUser: a
+    .model({
+      blockerId: a.string().required(), // the user who did the blocking
+      blockedId: a.string().required(), // the user being blocked
+    })
+    .authorization((allow) => [allow.authenticated()])
+    .secondaryIndexes((index) => [index("blockerId"), index("blockedId")]),
+
   // Event model for family events
   Event: a
     .model({
