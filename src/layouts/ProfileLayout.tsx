@@ -502,7 +502,7 @@ const Friends = () => {
         <CardTitle>
           Family members {friendsCount > 0 && <span className="badge bg-secondary ms-2">{friendsCount}</span>}
         </CardTitle>
-        <Button variant="primary-soft" size="sm">
+        <Button as={Link} to="/profile/connections" variant="primary-soft" size="sm">
           See all members
         </Button>
       </CardHeader>
