@@ -121,8 +121,8 @@ const Friends = () => {
                           />
                         </div>
                         <h6 className="card-title mb-1 text-truncate">
-                          <Link 
-                            to={`/profile/${friend.id}`} 
+                          <Link
+                            to={`/feed/family/${friend.id}`}
                             className="text-decoration-none text-dark"
                           >
                             {friend.name}

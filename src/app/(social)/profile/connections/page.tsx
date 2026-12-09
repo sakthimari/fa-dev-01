@@ -253,7 +253,7 @@ const Connections = () => {
                 <div className="w-100">
                   <div className="d-sm-flex align-items-start">
                     <h6 className="mb-0">
-                      <Link to={`/profile/${connection.friendId}`}>
+                      <Link to={`/feed/family/${connection.friendId}`}>
                         {connection.user?.name || 'Unknown User'}
                       </Link>
                     </h6>
