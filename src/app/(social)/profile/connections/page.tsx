@@ -238,17 +238,17 @@ const Connections = () => {
             realConnections.map((connection) => (
               <div className="d-md-flex align-items-center mb-4" key={connection.id}>
                 <div className="avatar me-3 mb-3 mb-md-0">
-                  {connection.user?.avatar ? (
-                    <span role="button">
+                  <Link to={`/feed/family/${connection.friendId}`}>
+                    {connection.user?.avatar ? (
                       <img className="avatar-img rounded-circle" src={connection.user.avatar} alt="" />
-                    </span>
-                  ) : (
-                    <div className="avatar-img rounded-circle bg-primary d-flex align-items-center justify-content-center">
-                      <span className="text-white fw-bold">
-                        {connection.user?.name?.charAt(0) || 'U'}
-                      </span>
-                    </div>
-                  )}
+                    ) : (
+                      <div className="avatar-img rounded-circle bg-primary d-flex align-items-center justify-content-center">
+                        <span className="text-white fw-bold">
+                          {connection.user?.name?.charAt(0) || 'U'}
+                        </span>
+                      </div>
+                    )}
+                  </Link>
                 </div>
                 <div className="w-100">
                   <div className="d-sm-flex align-items-start">
