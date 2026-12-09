@@ -8,6 +8,7 @@ import * as yup from 'yup'
 import { signUp, confirmSignUp, getCurrentUser } from 'aws-amplify/auth'
 import { ConnectionService } from '@/services/ConnectionService'
 import { EmailInvitationService } from '@/services/EmailInvitationService'
+import { ProfileService } from '@/services/ProfileService'
 
 const ACCENT = '#2F6690'
 
@@ -162,6 +163,19 @@ const ModernSignUpForm = () => {
       try {
         const currentUser = await getCurrentUser()
         console.log('Current user after registration:', currentUser)
+
+        // Create the UserProfile record immediately so this user is
+        // resolvable (name, avatar) to anyone who connects with them,
+        // instead of only existing in Cognito until they visit Settings.
+        try {
+          await ProfileService.saveProfile({
+            firstName: getValues('firstName'),
+            lastName: getValues('lastName'),
+            email: getValues('email'),
+          } as any)
+        } catch (profileCreateError) {
+          console.warn('Could not auto-create profile after sign-up:', profileCreateError)
+        }
 
         await ConnectionService.handleRegistration(getValues('email'), currentUser.userId)
         console.log('Processed invitations for newly registered user')

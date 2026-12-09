@@ -352,27 +352,19 @@ const Friends = () => {
                             console.log('No profile found by owner either, looking for invitation info...');
                             
                             try {
-                              // Try multiple approaches to find invitation info
-                              let relatedInvitation = null;
-                              
-                              // First: try to find invitation where this user was the inviter
+                              // Only trust an invitation where the FRIEND themselves was the
+                              // inviter (their own name on their own invitation). Do not fall
+                              // back to invitations the current user sent to someone else —
+                              // those carry the current user's own name/avatar as `inviter*`,
+                              // which would misattribute the current user's identity to this
+                              // friend whenever their real profile can't be resolved.
                               const { data: sentInvitations } = await client.models.Invitation.list({
-                                filter: { 
+                                filter: {
                                   inviterId: { eq: conn.friendId }
                                 }
                               });
-                              
-                              // Second: try to find invitation where this user was invited (by current user)
-                              const { data: receivedInvitations } = await client.models.Invitation.list({
-                                filter: { 
-                                  inviterId: { eq: user.userId }
-                                }
-                              });
-                              
-                              // Try to find the related invitation
-                              relatedInvitation = sentInvitations?.[0] || 
-                                                receivedInvitations?.find(inv => inv.recipientEmail) ||
-                                                null;
+
+                              const relatedInvitation = sentInvitations?.[0] || null;
                               
                               if (relatedInvitation) {
                                 // Use invitation data to create friend profile
