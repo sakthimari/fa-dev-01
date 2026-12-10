@@ -17,4 +17,4 @@ export const buyLink = ''
 
 export const basePath = ''
 
-export const DEFAULT_PAGE_TITLE = 'Social React | Network, Community and Event Theme'
+export const DEFAULT_PAGE_TITLE = 'Family Circle'
