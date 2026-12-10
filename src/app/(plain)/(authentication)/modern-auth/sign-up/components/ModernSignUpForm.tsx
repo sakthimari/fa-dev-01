@@ -6,6 +6,8 @@ import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { signUp, confirmSignUp, getCurrentUser } from 'aws-amplify/auth'
+import { uploadData } from 'aws-amplify/storage'
+import { FaUser } from 'react-icons/fa'
 import { ConnectionService } from '@/services/ConnectionService'
 import { EmailInvitationService } from '@/services/EmailInvitationService'
 import { ProfileService } from '@/services/ProfileService'
@@ -40,6 +42,9 @@ const ModernSignUpForm = () => {
   const [success, setSuccess] = useState(false)
   const [showConfirmForm, setShowConfirmForm] = useState(false)
   const [confirmationCode, setConfirmationCode] = useState('')
+  const [profilePhoto, setProfilePhoto] = useState<File | null>(null)
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState<string | null>(null)
+  const [photoError, setPhotoError] = useState('')
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
 
@@ -115,6 +120,24 @@ const ModernSignUpForm = () => {
   const passwordStrength = getPasswordStrength(password || '')
   const strengthInfo = getPasswordStrengthLabel(passwordStrength)
 
+  const handleProfilePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setPhotoError('')
+
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Please choose an image file.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setPhotoError('Image must be under 5MB.')
+      return
+    }
+
+    setProfilePhoto(file)
+    setProfilePhotoPreview(URL.createObjectURL(file))
+  }
+
   const onSubmit = async (data: SignUpFormData) => {
     setLoading(true)
     setError('')
@@ -168,10 +191,27 @@ const ModernSignUpForm = () => {
         // resolvable (name, avatar) to anyone who connects with them,
         // instead of only existing in Cognito until they visit Settings.
         try {
+          let profilePhotoKey: string | undefined
+          if (profilePhoto) {
+            try {
+              const fileExtension = profilePhoto.name.split('.').pop() || 'jpg'
+              const photoPath = `public/profile-photos/${currentUser.userId}/avatar-${Date.now()}.${fileExtension}`
+              await uploadData({
+                path: photoPath,
+                data: profilePhoto,
+                options: { contentType: profilePhoto.type },
+              }).result
+              profilePhotoKey = photoPath
+            } catch (photoUploadError) {
+              console.warn('Could not upload profile photo at sign-up:', photoUploadError)
+            }
+          }
+
           await ProfileService.saveProfile({
             firstName: getValues('firstName'),
             lastName: getValues('lastName'),
             email: getValues('email'),
+            ...(profilePhotoKey ? { profilePhotoKey } : {}),
           } as any)
         } catch (profileCreateError) {
           console.warn('Could not auto-create profile after sign-up:', profileCreateError)
@@ -336,6 +376,38 @@ const ModernSignUpForm = () => {
 
       {/* Sign Up Form */}
       <Form onSubmit={handleSubmit(onSubmit)}>
+        {/* Profile Picture (optional) */}
+        <div className="d-flex flex-column align-items-center mb-4">
+          <label
+            htmlFor="signup-profile-photo"
+            className="d-flex align-items-center justify-content-center"
+            style={{
+              width: '84px',
+              height: '84px',
+              borderRadius: '50%',
+              background: '#F8FAFB',
+              border: '1.5px dashed #DCE3E9',
+              cursor: 'pointer',
+              overflow: 'hidden',
+            }}
+          >
+            {profilePhotoPreview ? (
+              <img src={profilePhotoPreview} alt="Profile preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              <FaUser size={28} color="#94A3B8" />
+            )}
+          </label>
+          <input
+            id="signup-profile-photo"
+            type="file"
+            accept="image/*"
+            onChange={handleProfilePhotoChange}
+            style={{ display: 'none' }}
+          />
+          <span className="small mt-2" style={{ color: '#64748B' }}>Profile picture (optional)</span>
+          {photoError && <div className="text-danger small mt-1">{photoError}</div>}
+        </div>
+
         {/* Name Fields */}
         <div className="row g-3 mb-3">
           <div className="col-6">
