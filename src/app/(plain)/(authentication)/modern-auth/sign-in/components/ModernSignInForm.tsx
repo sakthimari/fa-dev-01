@@ -150,8 +150,8 @@ const ModernSignInForm = () => {
         </div>
         <div>
           <p className="fw-bold mb-1" style={{ fontSize: '15px', color: ACCENT, letterSpacing: '0.01em' }}>Family Connect</p>
-          <h1 className="fw-bold mb-1" style={{ fontSize: '22px', color: '#122C3B', lineHeight: 1.25 }}>Stay close, wherever everyone is.</h1>
-          <p className="mb-0" style={{ fontSize: '14.5px', color: '#64748B' }}>Share updates, photos and plans.</p>
+          <h1 className="fw-bold mb-1" style={{ fontSize: '22px', color: '#122C3B', lineHeight: 1.25 }}>Stay together, wherever you are.</h1>
+          <p className="mb-0" style={{ fontSize: '14.5px', color: '#64748B' }}>Share life's moments, plan together, and chat anytime.</p>
         </div>
       </div>
 
