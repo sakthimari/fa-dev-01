@@ -204,10 +204,21 @@ export class ProfileService {
         return response.data;
       } else {
         console.log('Creating new profile for:', username || userId);
-        const response = await (client.models.UserProfile.create as any)({
+        const createPayload = {
           ...payload,
           joinDate: profileData.joinDate || new Date().toISOString(),
-        });
+        };
+        // Right after sign-up confirmation, Amplify's session can momentarily
+        // not be ready for an authenticated GraphQL call yet — retry once
+        // rather than silently losing the brand-new user's profile.
+        let response: any;
+        try {
+          response = await (client.models.UserProfile.create as any)(createPayload);
+        } catch (createError) {
+          console.warn('Profile create failed, retrying once:', createError);
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          response = await (client.models.UserProfile.create as any)(createPayload);
+        }
         if (response.errors?.length) {
           throw new Error(response.errors[0]?.message || 'Create failed');
         }
